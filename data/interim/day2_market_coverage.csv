@@ -1,0 +1,19 @@
+market_id,display_name,is_candidate_kolar_set,total_records,distinct_dates,first_report_date,last_report_date,varieties,grades,total_date_pairs,adjacent_day_pairs,adjacent_day_share_pct,median_gap_days,mean_gap_days,max_gap_days
+BANGARPET_APMC,Bangarpet APMC,True,310,310,2025-11-01,2026-11-26,Tomato,Local,309,244,78.96,1.0,1.26,5.0
+SRINIVASAPUR_APMC,Srinivasapur APMC,True,180,180,2025-11-03,2026-11-26,Tomato,Local,179,149,83.24,1.0,2.17,79.0
+KOLAR_APMC,Kolar APMC,True,310,309,2025-11-01,2026-11-24,"Hybrid, Tomato",Local,308,285,92.53,1.0,1.26,16.0
+MULBAGAL_APMC,Mulbagal APMC,True,232,232,2026-04-01,2026-11-23,Tomato,Local,231,229,99.13,1.0,1.02,4.0
+MALUR_APMC,Malur APMC,False,1,1,2026-09-11,2026-09-11,Tomato,Local,0,0,0.0,,,
+CHINTAMANI_APMC,Chintamani APMC,False,171,171,2025-11-01,2026-05-27,Tomato,Local,170,146,85.88,1.0,1.22,4.0
+BHAGEPALLI_APMC,Bhagepalli APMC,False,147,147,2025-11-06,2026-05-27,Tomato,Small,146,128,87.67,1.0,1.38,17.0
+MULABAGILU_APMC,Mulabagilu APMC,True,132,132,2025-11-13,2026-05-27,Tomato,Local,131,115,87.79,1.0,1.49,20.0
+GOWRIBIDANOOR_APMC,Gowribidanoor APMC,False,123,123,2025-11-05,2026-05-27,Tomato,Local,122,81,66.39,1.0,1.66,16.0
+CHICKKABALLAPURA_APMC,Chickkaballapura APMC,False,95,95,2025-11-01,2026-05-27,Tomato,"Local, Small",94,74,78.72,1.0,2.2,30.0
+SRINIVASAPUR,Srinivasapur,True,4884,4859,2002-04-29,2025-11-04,"Hybrid, Tomato","FAQ, Local, Medium, Small",4858,4347,89.48,1.0,1.77,298.0
+BANGARPET,Bangarpet,True,3310,3308,2002-04-10,2025-11-04,Tomato,"FAQ, Large, Local, Medium, Ref grade-1, Small",3307,2505,75.75,1.0,2.6,2983.0
+KOLAR,Kolar,True,7434,6694,2002-03-14,2025-11-03,"Hybrid, Tomato","FAQ, Local, Medium, Ref grade-1",6693,6301,94.14,1.0,1.29,371.0
+CHICKKABALLAPURA,Chickkaballapura,False,5069,5051,2002-04-03,2025-11-03,"Hybrid, Tomato","FAQ, Large, Local, Medium, Ref grade-1, Small",5050,3432,67.96,1.0,1.71,66.0
+CHINTAMANI,Chintamani,False,6329,6302,2002-04-03,2025-11-02,Tomato,"FAQ, Large, Local, Medium, Ref grade-1, Ref grade-2",6301,5728,90.91,1.0,1.37,253.0
+GOWRIBIDANOOR,Gowribidanoor,False,1351,1351,2003-11-06,2025-10-31,"Hybrid, Tomato","FAQ, Local, Medium",1350,720,53.33,1.0,5.95,2797.0
+MULABAGILU,Mulabagilu,True,5373,5356,2007-07-17,2025-10-21,Tomato,"FAQ, Local, Medium, Ref grade-1",5355,5014,93.63,1.0,1.25,72.0
+MALUR,Malur,False,2060,2045,2002-04-12,2025-05-16,Tomato,"FAQ, Large, Local, Medium, Ref grade-1, Small",2044,1019,49.85,2.0,4.13,305.0

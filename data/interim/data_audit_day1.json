@@ -1,0 +1,96 @@
+{
+  "raw_file": "35985678-0d79-46b4-9ed6-6f13308a1d24_32d39daf857dbdd040e2aac9438f333d.xlsx",
+  "file_size_bytes": 1627672,
+  "format": "xlsx",
+  "shape": {
+    "rows": 37511,
+    "columns": 11
+  },
+  "headers": [
+    "Arrival_Date",
+    "Commodity",
+    "Commodity_Code",
+    "District",
+    "Grade",
+    "Market",
+    "Max_Price",
+    "Min_Price",
+    "Modal_Price",
+    "State",
+    "Variety"
+  ],
+  "dtypes": {
+    "Arrival_Date": "object",
+    "Commodity": "str",
+    "Commodity_Code": "int64",
+    "District": "str",
+    "Grade": "str",
+    "Market": "str",
+    "Max_Price": "int64",
+    "Min_Price": "int64",
+    "Modal_Price": "int64",
+    "State": "str",
+    "Variety": "str"
+  },
+  "missing_values": {
+    "Arrival_Date": 0,
+    "Commodity": 0,
+    "Commodity_Code": 0,
+    "District": 0,
+    "Grade": 0,
+    "Market": 0,
+    "Max_Price": 0,
+    "Min_Price": 0,
+    "Modal_Price": 0,
+    "State": 0,
+    "Variety": 0
+  },
+  "price_unit_observed": "Rs/Quintal",
+  "kolar_tomato_filter": {
+    "filtered_rows": 37511,
+    "unique_markets": [
+      "Bangarpet",
+      "Bangarpet APMC",
+      "Bhagepalli APMC",
+      "Chickkaballapura",
+      "Chickkaballapura APMC",
+      "Chintamani",
+      "Chintamani APMC",
+      "Gowribidanoor",
+      "Gowribidanoor APMC",
+      "Kolar",
+      "Kolar APMC",
+      "Malur",
+      "Malur APMC",
+      "Mulabagilu",
+      "Mulabagilu APMC",
+      "Mulbagal APMC",
+      "Srinivasapur",
+      "Srinivasapur APMC"
+    ],
+    "unique_market_count": 18,
+    "unique_varieties": [
+      "Hybrid",
+      "Tomato"
+    ],
+    "unique_grades": [
+      "FAQ",
+      "Large",
+      "Local",
+      "Medium",
+      "Ref grade-1",
+      "Ref grade-2",
+      "Small"
+    ],
+    "distinct_report_dates": 8215,
+    "earliest_report_date": "2002-03-14",
+    "latest_report_date": "2026-11-26"
+  },
+  "observations": [
+    "All 37,511 rows are Commodity=Tomato, District=Kolar, State=Karnataka.",
+    "18 raw market strings exist (legacy names through late 2025 + APMC names from Nov 2025 onward).",
+    "Arrival_Date had Excel US-locale dd/mm/yyyy date-swaps on 14,777 datetime cells (day<=12), corrected in ingest_prices.py.",
+    "Arrivals quantity column is absent from the OGD/AGMARKNET price export.",
+    "Agmarknet v1 daily-price-arrival API SDK returns 400 TOKEN_OR_CAPTCHA_REQUIRED; official downloaded Excel snapshot is the primary source."
+  ]
+}
