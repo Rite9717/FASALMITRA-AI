@@ -1,16 +1,22 @@
 import React from "react";
 
-export default function PriceHistoryChart({ observations, marketName, title }) {
+export default function PriceHistoryChart({ observations, forecast, marketName, title }) {
   if (!observations || observations.length === 0) {
     return null;
   }
 
   // API returns newest-first; reverse for chronological left-to-right plot.
   const ordered = [...observations].reverse();
+  const hasForecastPoint =
+    forecast &&
+    forecast.forecast_status !== "unavailable" &&
+    forecast.prediction_p50 !== null &&
+    forecast.prediction_p50 !== undefined;
+
   const width = 640;
-  const height = 220;
+  const height = 230;
   const padL = 48;
-  const padR = 16;
+  const padR = 24;
   const padT = 18;
   const padB = 34;
 
@@ -18,15 +24,21 @@ export default function PriceHistoryChart({ observations, marketName, title }) {
   const mins = ordered.map((o) => Number(o.min_price_rs_per_kg));
   const maxs = ordered.map((o) => Number(o.max_price_rs_per_kg));
 
-  const yMin = Math.max(0, Math.floor(Math.min(...mins) * 0.9));
-  const yMax = Math.ceil(Math.max(...maxs) * 1.08) || 10;
+  const allLows = [...mins];
+  const allHighs = [...maxs];
+  if (hasForecastPoint) {
+    allLows.push(Number(forecast.prediction_p10 ?? forecast.prediction_p50));
+    allHighs.push(Number(forecast.prediction_p90 ?? forecast.prediction_p50));
+  }
+
+  const yMin = Math.max(0, Math.floor(Math.min(...allLows) * 0.9));
+  const yMax = Math.ceil(Math.max(...allHighs) * 1.08) || 10;
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
 
+  const totalSlots = ordered.length + (hasForecastPoint ? 1 : 0);
   const xFor = (idx) =>
-    ordered.length === 1
-      ? padL + plotW / 2
-      : padL + (idx / (ordered.length - 1)) * plotW;
+    totalSlots <= 1 ? padL + plotW / 2 : padL + (idx / (totalSlots - 1)) * plotW;
   const yFor = (val) => padT + ((yMax - val) / Math.max(1e-6, yMax - yMin)) * plotH;
 
   const modalPath = ordered
@@ -34,8 +46,15 @@ export default function PriceHistoryChart({ observations, marketName, title }) {
     .join(" ");
 
   const firstDate = ordered[0].report_date;
-  const lastDate = ordered[ordered.length - 1].report_date;
+  const lastDate = hasForecastPoint
+    ? `${forecast.forecast_for_date} (est)`
+    : ordered[ordered.length - 1].report_date;
   const midPrice = ((yMin + yMax) / 2).toFixed(1);
+
+  const lastHistX = xFor(ordered.length - 1);
+  const lastHistY = yFor(modals[ordered.length - 1]);
+  const forecastX = hasForecastPoint ? xFor(ordered.length) : null;
+  const forecastY = hasForecastPoint ? yFor(Number(forecast.prediction_p50)) : null;
 
   return (
     <div className="card">
@@ -44,7 +63,7 @@ export default function PriceHistoryChart({ observations, marketName, title }) {
           {title}: {marketName}
         </h3>
         <span className="price-sub">
-          {ordered.length} obs ({firstDate} → {lastDate}) • ₹/kg
+          {ordered.length} actual obs{hasForecastPoint ? " + D+1 estimate" : ""} • ₹/kg
         </span>
       </div>
 
@@ -80,12 +99,52 @@ export default function PriceHistoryChart({ observations, marketName, title }) {
           <path d={modalPath} fill="none" stroke="#1c6b3a" strokeWidth="2.5" />
 
           {ordered.map((o, i) => (
-            <circle key={`pt-${o.report_date}-${i}`} cx={xFor(i)} cy={yFor(modals[i])} r="3" fill="#14502b">
+            <circle
+              key={`pt-${o.report_date}-${i}`}
+              cx={xFor(i)}
+              cy={yFor(modals[i])}
+              r="3"
+              fill="#14502b"
+            >
               <title>
-                {`${o.report_date}: Modal ₹${o.modal_price_rs_per_kg}/kg (₹${o.modal_price_rs_qtl}/qtl) [${o.variety}/${o.grade}]`}
+                {`Actual ${o.report_date}: Modal ₹${o.modal_price_rs_per_kg}/kg (₹${o.modal_price_rs_qtl}/qtl)`}
               </title>
             </circle>
           ))}
+
+          {hasForecastPoint && (
+            <g>
+              {forecast.prediction_p10 !== null && forecast.prediction_p90 !== null && (
+                <line
+                  x1={forecastX}
+                  y1={yFor(Number(forecast.prediction_p90))}
+                  x2={forecastX}
+                  y2={yFor(Number(forecast.prediction_p10))}
+                  stroke="#d9822b"
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                  opacity="0.55"
+                />
+              )}
+              <line
+                x1={lastHistX}
+                y1={lastHistY}
+                x2={forecastX}
+                y2={forecastY}
+                stroke="#d9822b"
+                strokeWidth="2"
+                strokeDasharray="4 4"
+              />
+              <polygon
+                points={`${forecastX},${forecastY - 6} ${forecastX + 6},${forecastY} ${forecastX},${forecastY + 6} ${forecastX - 6},${forecastY}`}
+                fill="#d9822b"
+              >
+                <title>
+                  {`Predicted D+1 (${forecast.forecast_for_date}): ₹${forecast.prediction_p50}/kg [${forecast.forecast_status}]`}
+                </title>
+              </polygon>
+            </g>
+          )}
 
           <text x={padL} y={height - 8} fontSize="11" fill="#556358">
             {firstDate}
@@ -96,7 +155,10 @@ export default function PriceHistoryChart({ observations, marketName, title }) {
         </svg>
       </div>
       <p className="field-help">
-        Dark line = modal price (₹/kg); light vertical bars = min–max range on that report date.
+        Solid green = actual historical wholesale observations (with min–max bars).
+        {hasForecastPoint
+          ? " Dashed orange diamond = indicative D+1 estimate (not guaranteed)."
+          : ""}
       </p>
     </div>
   );

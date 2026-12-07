@@ -1,0 +1,19 @@
+raw_market_name,raw_market_id,canonical_market_id,canonical_display_name,district,latitude,longitude,alias_source,is_pilot_candidate
+Kolar,KOLAR,KOLAR_APMC,Kolar APMC,Kolar,13.13768,78.12999,agmarknet_pre_v2_to_v2_match,true
+Kolar APMC,KOLAR_APMC,KOLAR_APMC,Kolar APMC,Kolar,13.13768,78.12999,agmarknet_v2_exact,true
+Bangarpet,BANGARPET,BANGARPET_APMC,Bangarpet APMC,Kolar,12.99116,78.17804,agmarknet_pre_v2_to_v2_match,true
+Bangarpet APMC,BANGARPET_APMC,BANGARPET_APMC,Bangarpet APMC,Kolar,12.99116,78.17804,agmarknet_v2_exact,true
+Mulabagilu,MULABAGILU,MULBAGAL_APMC,Mulbagal APMC,Kolar,13.16352,78.39346,agmarknet_pre_v2_to_v2_match,true
+Mulabagilu APMC,MULABAGILU_APMC,MULBAGAL_APMC,Mulbagal APMC,Kolar,13.16352,78.39346,agmarknet_v2_spelling_variant,true
+Mulbagal APMC,MULBAGAL_APMC,MULBAGAL_APMC,Mulbagal APMC,Kolar,13.16352,78.39346,agmarknet_v2_exact,true
+Srinivasapur,SRINIVASAPUR,SRINIVASAPUR_APMC,Srinivasapur APMC,Kolar,13.34009,78.21175,agmarknet_pre_v2_to_v2_match,true
+Srinivasapur APMC,SRINIVASAPUR_APMC,SRINIVASAPUR_APMC,Srinivasapur APMC,Kolar,13.34009,78.21175,agmarknet_v2_exact,true
+Malur,MALUR,MALUR_APMC,Malur APMC,Kolar,13.0035,77.9425,agmarknet_pre_v2_to_v2_match,false
+Malur APMC,MALUR_APMC,MALUR_APMC,Malur APMC,Kolar,13.0035,77.9425,agmarknet_v2_exact,false
+Chintamani,CHINTAMANI,CHINTAMANI_APMC,Chintamani APMC,Kolar,13.40051,78.05172,agmarknet_pre_v2_to_v2_match,false
+Chintamani APMC,CHINTAMANI_APMC,CHINTAMANI_APMC,Chintamani APMC,Kolar,13.40051,78.05172,agmarknet_v2_exact,false
+Chickkaballapura,CHICKKABALLAPURA,CHICKKABALLAPURA_APMC,Chickkaballapura APMC,Kolar,13.43512,77.72787,agmarknet_pre_v2_to_v2_match,false
+Chickkaballapura APMC,CHICKKABALLAPURA_APMC,CHICKKABALLAPURA_APMC,Chickkaballapura APMC,Kolar,13.43512,77.72787,agmarknet_v2_exact,false
+Gowribidanoor,GOWRIBIDANOOR,GOWRIBIDANOOR_APMC,Gowribidanoor APMC,Kolar,13.61072,77.51738,agmarknet_pre_v2_to_v2_match,false
+Gowribidanoor APMC,GOWRIBIDANOOR_APMC,GOWRIBIDANOOR_APMC,Gowribidanoor APMC,Kolar,13.61072,77.51738,agmarknet_v2_exact,false
+Bhagepalli APMC,BHAGEPALLI_APMC,BHAGEPALLI_APMC,Bhagepalli APMC,Kolar,13.78338,77.79667,agmarknet_v2_exact,false

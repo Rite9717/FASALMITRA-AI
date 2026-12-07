@@ -70,7 +70,18 @@ Used by the frontend intake form (`POST /api/v1/optimise` & `POST /api/v1/recomm
 }
 ```
 
-## Planned Endpoints (Days 6–13)
+### `GET /api/v1/trends` *(Day 5)*
+Returns comparable `market × variety × grade` series with verified market alias grouping (`data/reference/market_aliases.csv`) and **7 / 14 / 30-observation** median/min/max trends (explicitly labelled `"observations"`, not `"days"`).
+
+### `POST /api/v1/optimise` *(Day 6)*
+Computes gross value, itemized deductions (transport, loading/unloading, market fee, fixed + `%` commission, storage), net realisation (₹ total and ₹/kg harvested using `original_quantity_kg` as denominator), cost completeness (`complete` vs `incomplete`), and constraint-aware option ranking.
+
+### `POST /api/v1/forecast` *(Day 8)*
+Returns a gated D+1 (`t+1` calendar day) modal price estimate (`Section 5.7` schema):
+- `forecast_status`: `"accepted"` | `"experimental"` | `"baseline_only"` | `"unavailable"`
+- Explicitly exposes `last_source_report_date`, `forecast_for_date`, `prediction_p50`, indicative `prediction_p10`/`prediction_p90`, `baseline_mae_rs_per_kg`, `model_mae_rs_per_kg`, `test_sample_count`, and wholesale price disclaimer.
+
+## Planned Endpoints (Days 9–13)
 - `POST /api/v1/forecast` (Day 7–8)
 - `POST /api/v1/perishability` (Day 9)
 - `POST /api/v1/optimise` (Day 6)

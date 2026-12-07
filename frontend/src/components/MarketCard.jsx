@@ -6,13 +6,26 @@ function freshnessBadgeClass(status) {
   return "badge badge-stale";
 }
 
-export default function MarketCard({ market, selected, onSelect, t, farmerVariety }) {
+export default function MarketCard({
+  market,
+  selected,
+  onSelect,
+  t,
+  farmerVariety,
+  farmerGrade,
+}) {
   const varietyMismatch =
     farmerVariety &&
     farmerVariety !== "All" &&
     !market.available_varieties.some(
       (v) => v.toLowerCase() === farmerVariety.toLowerCase()
     );
+
+  const gradeMismatch =
+    farmerGrade &&
+    farmerGrade !== "All" &&
+    market.latest_grade &&
+    market.latest_grade.toLowerCase() !== farmerGrade.toLowerCase();
 
   return (
     <button
@@ -61,6 +74,11 @@ export default function MarketCard({ market, selected, onSelect, t, farmerVariet
       {varietyMismatch && (
         <div className="field-error" style={{ marginTop: "4px" }}>
           Selected variety ({farmerVariety}) not matched on latest record.
+        </div>
+      )}
+      {gradeMismatch && (
+        <div className="field-error" style={{ color: "#7a4b00", marginTop: "4px" }}>
+          Grade mismatch: latest quote is {market.latest_grade} (selected: {farmerGrade}).
         </div>
       )}
     </button>

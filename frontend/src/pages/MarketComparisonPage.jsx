@@ -2,13 +2,26 @@ import React, { useEffect, useState } from "react";
 import MarketCard from "../components/MarketCard";
 import PriceHistoryChart from "../components/PriceHistoryChart";
 import WarningBanner from "../components/WarningBanner";
-import { fetchMarketPrices, fetchMarkets } from "../services/api";
+import { fetchMarketPrices, fetchMarkets, fetchTrends, postForecast } from "../services/api";
+
+function forecastBadgeInfo(status) {
+  if (status === "accepted") return { cls: "badge badge-recent", label: "ML ACCEPTED" };
+  if (status === "experimental") return { cls: "badge badge-delayed", label: "EXPERIMENTAL" };
+  if (status === "baseline_only") return { cls: "badge badge-delayed", label: "BASELINE ONLY" };
+  return { cls: "badge badge-stale", label: "FORECAST UNAVAILABLE" };
+}
 
 export default function MarketComparisonPage({ farmerCase, onProceedNext, t }) {
-  const [varietyFilter, setVarietyFilter] = useState(farmerCase?.variety || "Tomato");
+  const [varietyFilter, setVarietyFilter] = useState(
+    farmerCase?.variety && farmerCase.variety !== "All" ? farmerCase.variety : "Tomato"
+  );
   const [marketsState, setMarketsState] = useState({
     loading: true,
     error: null,
+    data: null,
+  });
+  const [trendsState, setTrendsState] = useState({
+    loading: false,
     data: null,
   });
   const [selectedMarketId, setSelectedMarketId] = useState(null);
@@ -17,21 +30,39 @@ export default function MarketComparisonPage({ farmerCase, onProceedNext, t }) {
     error: null,
     data: null,
   });
+  const [forecastState, setForecastState] = useState({
+    loading: false,
+    error: null,
+    data: null,
+  });
 
-  const loadMarkets = async () => {
+  const loadMarketsAndTrends = async () => {
     setMarketsState({ loading: true, error: null, data: null });
+    setTrendsState({ loading: true, data: null });
     try {
-      const res = await fetchMarkets({
-        commodity: farmerCase?.commodity || "Tomato",
-        district: farmerCase?.district || "Kolar",
-        variety: varietyFilter,
-      });
-      setMarketsState({ loading: false, error: null, data: res });
-      if (res.markets && res.markets.length > 0) {
+      const [marketsRes, trendsRes] = await Promise.all([
+        fetchMarkets({
+          commodity: farmerCase?.commodity || "Tomato",
+          district: farmerCase?.district || "Kolar",
+          variety: varietyFilter,
+        }),
+        fetchTrends({
+          commodity: farmerCase?.commodity || "Tomato",
+          district: farmerCase?.district || "Kolar",
+          variety: varietyFilter === "All" ? "Tomato" : varietyFilter,
+          grade: farmerCase?.grade && farmerCase.grade !== "All" ? farmerCase.grade : undefined,
+          includeAliases: true,
+        }).catch(() => null),
+      ]);
+
+      setMarketsState({ loading: false, error: null, data: marketsRes });
+      setTrendsState({ loading: false, data: trendsRes });
+
+      if (marketsRes.markets && marketsRes.markets.length > 0) {
         setSelectedMarketId((prev) =>
-          prev && res.markets.some((m) => m.market_id === prev)
+          prev && marketsRes.markets.some((m) => m.market_id === prev)
             ? prev
-            : res.markets[0].market_id
+            : marketsRes.markets[0].market_id
         );
       } else {
         setSelectedMarketId(null);
@@ -42,21 +73,25 @@ export default function MarketComparisonPage({ farmerCase, onProceedNext, t }) {
         error: err.message || "Backend request failed",
         data: null,
       });
+      setTrendsState({ loading: false, data: null });
     }
   };
 
   useEffect(() => {
-    loadMarkets();
-  }, [farmerCase?.commodity, farmerCase?.district, varietyFilter]);
+    loadMarketsAndTrends();
+  }, [farmerCase?.commodity, farmerCase?.district, farmerCase?.grade, varietyFilter]);
 
   useEffect(() => {
     if (!selectedMarketId) {
       setPricesState({ loading: false, error: null, data: null });
+      setForecastState({ loading: false, error: null, data: null });
       return;
     }
 
     let cancelled = false;
     setPricesState({ loading: true, error: null, data: null });
+    setForecastState({ loading: true, error: null, data: null });
+
     fetchMarketPrices({
       marketId: selectedMarketId,
       commodity: farmerCase?.commodity || "Tomato",
@@ -79,14 +114,42 @@ export default function MarketComparisonPage({ farmerCase, onProceedNext, t }) {
         }
       });
 
+    postForecast({
+      marketId: selectedMarketId,
+      commodity: farmerCase?.commodity || "Tomato",
+      district: farmerCase?.district || "Kolar",
+      variety: varietyFilter,
+      grade: farmerCase?.grade,
+    })
+      .then((res) => {
+        if (!cancelled) {
+          setForecastState({ loading: false, error: null, data: res });
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setForecastState({
+            loading: false,
+            error: err.message || "Forecast unavailable",
+            data: null,
+          });
+        }
+      });
+
     return () => {
       cancelled = true;
     };
-  }, [selectedMarketId, farmerCase?.commodity, farmerCase?.district, varietyFilter]);
+  }, [selectedMarketId, farmerCase?.commodity, farmerCase?.district, farmerCase?.grade, varietyFilter]);
 
   const marketsData = marketsState.data;
   const markets = marketsData?.markets || [];
   const staleCount = markets.filter((m) => m.freshness?.is_stale).length;
+
+  const selectedMarketTrend = (trendsState.data?.trends || []).find(
+    (tr) =>
+      tr.canonical_market_id === selectedMarketId ||
+      tr.source_market_ids?.includes(selectedMarketId)
+  );
 
   return (
     <div>
@@ -111,11 +174,29 @@ export default function MarketComparisonPage({ farmerCase, onProceedNext, t }) {
               <option value="Hybrid">Variety: Hybrid</option>
               <option value="All">All varieties</option>
             </select>
-            <button type="button" className="btn btn-secondary" onClick={loadMarkets}>
+            <button type="button" className="btn btn-secondary" onClick={loadMarketsAndTrends}>
               {t.markets.refreshBtn}
             </button>
           </div>
         </div>
+
+        <details style={{ marginTop: "10px" }}>
+          <summary style={{ cursor: "pointer", fontWeight: 600, fontSize: "0.9rem" }}>
+            What is “Modal Price”? &amp; Why are some markets marked stale or missing?
+          </summary>
+          <div className="field-help" style={{ marginTop: "6px" }}>
+            <p style={{ margin: "4px 0" }}>
+              <strong>Modal Price:</strong> The most common rate at which tomatoes actually traded
+              in that mandi on the report date—more reliable than just looking at the highest quote.
+            </p>
+            <p style={{ margin: "4px 0" }}>
+              <strong>Why some markets are stale or grouped:</strong> Legacy AGMARKNET names (like{" "}
+              <em>Kolar</em> or <em>Mulabagilu</em>) transitioned to <em>APMC</em> names in late
+              2025, and some mandis (like Malur APMC or Chintamani APMC) have fewer recent reports.
+              Delayed series always display their <em>latest report date</em> rather than “live”.
+            </p>
+          </div>
+        </details>
       </div>
 
       {marketsState.loading && (
@@ -137,7 +218,7 @@ export default function MarketComparisonPage({ farmerCase, onProceedNext, t }) {
             type="button"
             className="btn btn-secondary"
             style={{ marginTop: "8px" }}
-            onClick={loadMarkets}
+            onClick={loadMarketsAndTrends}
           >
             Retry
           </button>
@@ -184,9 +265,65 @@ export default function MarketComparisonPage({ farmerCase, onProceedNext, t }) {
                     onSelect={setSelectedMarketId}
                     t={t}
                     farmerVariety={varietyFilter}
+                    farmerGrade={farmerCase?.grade}
                   />
                 ))}
               </div>
+
+              {selectedMarketTrend && (
+                <div className="card">
+                  <div className="row-between">
+                    <h3 style={{ margin: 0 }}>
+                      Market Details &amp; Recent Observations: {selectedMarketTrend.display_name}
+                    </h3>
+                    <span className="price-sub">
+                      {selectedMarketTrend.variety} / {selectedMarketTrend.grade} • Adjacent-day
+                      share: {selectedMarketTrend.adjacent_day_share_pct}%
+                    </span>
+                  </div>
+                  <div className="table-wrap" style={{ marginTop: "8px" }}>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Window</th>
+                          <th>Median (₹/kg)</th>
+                          <th>Min–Max (₹/kg)</th>
+                          <th>Latest vs Median</th>
+                          <th>Date Span</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {selectedMarketTrend.windows.map((w) => (
+                          <tr key={w.window_observations}>
+                            <td>{w.window_label}</td>
+                            <td>
+                              <strong>₹{w.median_rs_per_kg.toFixed(2)}</strong>
+                            </td>
+                            <td>
+                              ₹{w.min_rs_per_kg.toFixed(2)} – ₹{w.max_rs_per_kg.toFixed(2)}
+                            </td>
+                            <td>
+                              {w.change_vs_window_median_rs_per_kg >= 0 ? "+" : ""}
+                              ₹{w.change_vs_window_median_rs_per_kg.toFixed(2)}/kg
+                              {w.change_vs_window_median_pct !== null
+                                ? ` (${w.change_vs_window_median_pct >= 0 ? "+" : ""}${w.change_vs_window_median_pct.toFixed(1)}%)`
+                                : ""}
+                            </td>
+                            <td>
+                              {w.start_report_date} → {w.end_report_date}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {selectedMarketTrend.notes?.length > 0 && (
+                    <p className="field-help" style={{ marginTop: "8px" }}>
+                      {selectedMarketTrend.notes.join(" ")}
+                    </p>
+                  )}
+                </div>
+              )}
 
               {pricesState.loading && (
                 <div className="card">Loading price history for {selectedMarketId}...</div>
@@ -218,11 +355,93 @@ export default function MarketComparisonPage({ farmerCase, onProceedNext, t }) {
                   ) : (
                     <PriceHistoryChart
                       observations={pricesState.data.observations}
+                      forecast={forecastState.data}
                       marketName={pricesState.data.market_name}
                       title={t.markets.chartTitle}
                     />
                   )}
                 </>
+              )}
+
+              {forecastState.loading && (
+                <div className="card">Checking 1-day forecast eligibility...</div>
+              )}
+
+              {!forecastState.loading && forecastState.data && (
+                <div className="card">
+                  {(() => {
+                    const fc = forecastState.data;
+                    const badge = forecastBadgeInfo(fc.forecast_status);
+                    return (
+                      <>
+                        <div className="row-between">
+                          <h3 style={{ margin: 0 }}>
+                            Next-Day (D+1) Price Estimate: {fc.display_name}
+                          </h3>
+                          <span className={badge.cls}>{badge.label}</span>
+                        </div>
+                        <p className="field-help" style={{ marginTop: "6px" }}>
+                          <strong>Note:</strong> {fc.disclaimer}
+                        </p>
+                        {fc.forecast_status === "unavailable" ? (
+                          <WarningBanner
+                            variant="warn"
+                            title="Forecast unavailable — use latest reported price"
+                            messages={[fc.status_reason, ...(fc.warnings || [])]}
+                          />
+                        ) : (
+                          <>
+                            <div className="price-hero">
+                              ₹{fc.prediction_p50} / kg{" "}
+                              <span className="price-sub">
+                                (₹{fc.prediction_p50_rs_qtl} / quintal for {fc.forecast_for_date})
+                              </span>
+                            </div>
+                            {fc.prediction_p10 !== null && fc.prediction_p90 !== null && (
+                              <p className="price-sub" style={{ margin: "4px 0" }}>
+                                Indicative range (p10–p90):{" "}
+                                <strong>
+                                  ₹{fc.prediction_p10} – ₹{fc.prediction_p90} / kg
+                                </strong>{" "}
+                                ({fc.interval_label})
+                              </p>
+                            )}
+                            <p className="field-help" style={{ marginTop: "6px" }}>
+                              <strong>Why this method was selected:</strong> {fc.status_reason}
+                            </p>
+                            <div className="table-wrap" style={{ marginTop: "8px" }}>
+                              <table>
+                                <tbody>
+                                  <tr>
+                                    <th>Horizon / Data Date</th>
+                                    <td>
+                                      1 calendar day ahead • based on{" "}
+                                      {fc.last_source_report_date} ({fc.variety} / {fc.grade})
+                                    </td>
+                                  </tr>
+                                  <tr>
+                                    <th>Model vs Baseline Test MAE</th>
+                                    <td>
+                                      {fc.model_name} • ML MAE: ₹{fc.model_mae_rs_per_kg}/kg vs
+                                      Best Baseline MAE: ₹{fc.baseline_mae_rs_per_kg}/kg
+                                    </td>
+                                  </tr>
+                                  <tr>
+                                    <th>Held-Out Test Samples</th>
+                                    <td>
+                                      {fc.test_sample_count} in this market (
+                                      {fc.global_test_sample_count} pooled total)
+                                    </td>
+                                  </tr>
+                                </tbody>
+                              </table>
+                            </div>
+                          </>
+                        )}
+                      </>
+                    );
+                  })()}
+                </div>
               )}
 
               <div className="card">

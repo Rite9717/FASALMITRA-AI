@@ -4,6 +4,7 @@ import { SAMPLE_FARMER_CASE } from "./data/sampleFarmerCase";
 import { SUPPORTED_LANGUAGES, TRANSLATIONS } from "./i18n/translations";
 import IntakePage from "./pages/IntakePage";
 import MarketComparisonPage from "./pages/MarketComparisonPage";
+import NetCalculationPage from "./pages/NetCalculationPage";
 
 export default function App() {
   const [lang, setLang] = useState("en");
@@ -78,60 +79,11 @@ export default function App() {
       )}
 
       {step === "calculation" && (
-        <div className="card">
-          <div className="row-between">
-            <h2 style={{ margin: 0 }}>{t.wireframe.calcTitle}</h2>
-            <span className="badge badge-demo">WIREFRAME PREVIEW</span>
-          </div>
-          <WarningBanner variant="info" title={t.wireframe.calcNote} />
-          <table>
-            <thead>
-              <tr>
-                <th>Cost Line Item</th>
-                <th>Source / Status</th>
-                <th>Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>Quantity</td>
-                <td>Farmer confirmed</td>
-                <td>{confirmedCase.quantity_kg.toLocaleString()} kg</td>
-              </tr>
-              <tr>
-                <td>Transport quotes</td>
-                <td>{confirmedCase.is_demo_data ? "Synthetic demo quote" : "Farmer quote"}</td>
-                <td>
-                  {confirmedCase.transport_quotes?.length > 0
-                    ? `${confirmedCase.transport_quotes.length} markets entered`
-                    : "Unknown"}
-                </td>
-              </tr>
-              <tr>
-                <td>Commission &amp; market fees</td>
-                <td>Explicit unknown check</td>
-                <td>
-                  {confirmedCase.unknown_costs?.includes("commission")
-                    ? "Not verified (not set to ₹0)"
-                    : "Entered"}
-                </td>
-              </tr>
-              <tr>
-                <td>Net realisation (₹ &amp; ₹/kg)</td>
-                <td>Day 6 backend service</td>
-                <td>Pending Day 6 calculation</td>
-              </tr>
-            </tbody>
-          </table>
-          <div className="grid-2" style={{ marginTop: "12px" }}>
-            <button type="button" className="btn btn-ghost" onClick={() => setStep("markets")}>
-              {t.wireframe.backToMarkets}
-            </button>
-            <button type="button" className="btn btn-primary" onClick={() => setStep("recommendation")}>
-              Next: Recommendation Preview →
-            </button>
-          </div>
-        </div>
+        <NetCalculationPage
+          farmerCase={confirmedCase}
+          onBackToMarkets={() => setStep("markets")}
+          onProceedNext={() => setStep("recommendation")}
+        />
       )}
 
       {step === "recommendation" && (
@@ -145,11 +97,11 @@ export default function App() {
             <tbody>
               <tr>
                 <th>Recommended Action</th>
-                <td>Computed in Day 10–11 from net return + constraints</td>
+                <td>Computed in Day 10–11 from net return + forecast + perishability</td>
               </tr>
               <tr>
                 <th>Forecast Status</th>
-                <td>Will show ML accepted / baseline only / forecast unavailable</td>
+                <td>Will show ML accepted / baseline only / forecast unavailable (Day 7–8)</td>
               </tr>
               <tr>
                 <th>Perishability Risk</th>

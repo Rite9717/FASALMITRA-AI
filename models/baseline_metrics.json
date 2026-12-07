@@ -1,0 +1,65 @@
+{
+  "generated_at": "2026-12-06T22:08:30+05:30",
+  "target": "modal_price_rs_per_kg at report_date = t + 1 calendar day",
+  "split_windows": {
+    "train_start": "2002-03-14",
+    "train_end": "2020-11-13",
+    "val_start": "2020-11-14",
+    "val_end": "2023-04-06",
+    "test_start": "2023-04-07",
+    "test_end": "2026-11-25",
+    "val_cutoff_date": "2020-11-14",
+    "test_cutoff_date": "2023-04-07"
+  },
+  "counts": {
+    "total_rows": 37510,
+    "labelled_rows": 31074,
+    "unlabelled_rows_missing_t_plus_1": 6436,
+    "train_count": 21750,
+    "val_count": 4658,
+    "test_count": 4666
+  },
+  "validation": {
+    "baseline_last_observation": {
+      "count": 4658,
+      "mae_rs_per_kg": 1.5286,
+      "wape_pct": 13.17,
+      "smape_pct": 12.81,
+      "signed_bias_rs_per_kg": 0.0056
+    },
+    "baseline_trailing_median_7": {
+      "count": 4658,
+      "mae_rs_per_kg": 1.9934,
+      "wape_pct": 17.18,
+      "smape_pct": 16.65,
+      "signed_bias_rs_per_kg": -0.1063
+    }
+  },
+  "test": {
+    "baseline_last_observation": {
+      "count": 4666,
+      "mae_rs_per_kg": 1.8447,
+      "wape_pct": 11.6,
+      "smape_pct": 11.4,
+      "signed_bias_rs_per_kg": 0.001
+    },
+    "baseline_trailing_median_7": {
+      "count": 4666,
+      "mae_rs_per_kg": 2.7815,
+      "wape_pct": 17.49,
+      "smape_pct": 16.54,
+      "signed_bias_rs_per_kg": -0.232
+    },
+    "baseline_trailing_median_3": {
+      "count": 4666,
+      "mae_rs_per_kg": 2.1897,
+      "wape_pct": 13.77,
+      "smape_pct": 13.35,
+      "signed_bias_rs_per_kg": -0.0943
+    }
+  },
+  "best_baseline": {
+    "name": "baseline_last_observation",
+    "test_mae_rs_per_kg": 1.8447
+  }
+}
