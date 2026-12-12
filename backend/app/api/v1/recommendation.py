@@ -22,6 +22,8 @@ from backend.app.schemas.recommendation import (
 )
 from backend.app.schemas.ripening import RipeningRiskRequest
 from backend.app.services.recommendation import (
+    PILOT_DEFAULT_MARKETS,
+    _canonicalize_market,
     ask_lyzr_manager_agent,
     build_recommendation,
     handle_voice_webhook,
@@ -97,13 +99,17 @@ def get_voice_advice(
     if lang not in {"en", "kn", "hi"}:
         lang = "en"
 
+    canon_market = _canonicalize_market(market_id)
     quotes = []
     if transport_cost_rs is not None:
         quotes.append(
-            TransportQuoteInput(market_id=market_id, amount_rs=transport_cost_rs, source="farmer_quote")
+            TransportQuoteInput(market_id=canon_market, amount_rs=transport_cost_rs, source="farmer_quote")
         )
     else:
-        quotes.append(TransportQuoteInput(market_id=market_id, amount_rs=None, source="unknown"))
+        quotes.append(TransportQuoteInput(market_id=canon_market, amount_rs=None, source="unknown"))
+    for m_default in PILOT_DEFAULT_MARKETS:
+        if m_default != canon_market:
+            quotes.append(TransportQuoteInput(market_id=m_default, amount_rs=None, source="unknown"))
 
     req_obj = RecommendationRequest(
         variety=variety,
@@ -113,7 +119,7 @@ def get_voice_advice(
         handling_condition=handling,  # type: ignore[arg-type]
         cash_urgency=urgency,  # type: ignore[arg-type]
         storage_available=storage_available,
-        target_market_id=market_id,
+        target_market_id=canon_market,
         transport_quotes=quotes,
         language=lang,  # type: ignore[arg-type]
     )
@@ -134,6 +140,11 @@ def get_voice_advice(
     ripen = predict_ripening_wait_risk(ripen_req)
     bd = rec.calculation_breakdown
     best = rec.recommended_option
+    all_opts = [opt for opt in [best, *rec.alternatives] if opt is not None]
+    target_opt = next(
+        (opt for opt in all_opts if opt.market_id == canon_market and opt.action == "sell_now"),
+        None,
+    )
     return {
         "summary": rec.summary,
         "recommended_market": best.display_name if best else None,
@@ -144,6 +155,13 @@ def get_voice_advice(
         "transport_cost_rs": bd.transport_cost_rs if bd else None,
         "net_realisation_rs": bd.net_realisation_rs if bd else None,
         "net_realisation_per_kg": bd.net_realisation_per_kg if bd else None,
+        "target_market": target_opt.display_name if target_opt else canon_market,
+        "target_market_modal_rs_per_kg": (
+            target_opt.breakdown.expected_price_rs_per_kg if target_opt and target_opt.breakdown else None
+        ),
+        "target_market_net_rs": (
+            target_opt.breakdown.net_realisation_rs if target_opt and target_opt.breakdown else None
+        ),
         "wait_1_day_risk": rec.perishability_wait_1_day.risk_band,
         "wait_1_day_reasons": rec.perishability_wait_1_day.reasons,
         "ripening_verdict": ripen.verdict,

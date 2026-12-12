@@ -53,6 +53,7 @@ function buildRecommendationPayload(farmerCase, lang) {
         ? Number(farmerCase.storage_temp_c)
         : null,
     storage_temp_verified: Boolean(farmerCase?.storage_temp_verified),
+    target_market_id: farmerCase?.target_market_id || undefined,
     transport_quotes: quotes,
     loading_unloading_rs: feesKnown ? Number(farmerCase.handling_fees_rs) : null,
     unknown_costs: Array.isArray(farmerCase?.unknown_costs)

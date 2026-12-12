@@ -7,7 +7,11 @@ function buildInitialMarketCosts(farmerCase) {
   const quoteMap = new Map(
     (farmerCase?.transport_quotes || []).map((q) => [q.market_id, q])
   );
-  const feesKnown = Boolean(farmerCase?.handling_fees_rs !== null && farmerCase?.handling_fees_rs !== undefined);
+  const feesKnown =
+    Boolean(farmerCase?.handling_fees_known) &&
+    farmerCase?.handling_fees_rs !== "" &&
+    farmerCase?.handling_fees_rs !== null &&
+    farmerCase?.handling_fees_rs !== undefined;
 
   return CANDIDATE_MARKETS.map((m) => {
     const q = quoteMap.get(m.market_id);

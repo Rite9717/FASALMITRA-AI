@@ -595,6 +595,11 @@ def parse_voice_webhook_payload(
         transport_quotes.append(
             TransportQuoteInput(market_id=canon_market, amount_rs=None, source="unknown")
         )
+    for m_default in PILOT_DEFAULT_MARKETS:
+        if m_default != canon_market:
+            transport_quotes.append(
+                TransportQuoteInput(market_id=m_default, amount_rs=None, source="unknown")
+            )
 
     lang_raw = str(fields.get("language") or "en").strip().lower()
     language = lang_raw if lang_raw in {"en", "kn", "hi"} else "en"
