@@ -103,3 +103,25 @@ def fetch_kolar_weather_horizon(
         for offset in range(max(4, days))
     ]
     return "historical_kolar_median_fallback", fallback_list
+
+
+def holding_window_weather(days: list[dict[str, Any]], wait_days: int) -> dict[str, float]:
+    """Aggregate the forecast over the whole holding window D+0 .. D+wait_days.
+
+    A lot that is held for N days is exposed to every day of the window, not only the last one.
+    Temperature and humidity are averaged; rainfall uses the wettest day so the single-day
+    thresholds used when the ripening classifier was calibrated keep their meaning.
+
+    The ripening training script calls this same function, so training and serving see
+    identical weather features.
+    """
+    if not days:
+        raise ValueError("holding_window_weather needs at least one forecast day")
+    last_idx = min(max(int(wait_days), 0), len(days) - 1)
+    window = days[: last_idx + 1]
+    n = float(len(window))
+    return {
+        "ambient_temp_c": sum(float(d["temp_mean_c"]) for d in window) / n,
+        "ambient_humidity_pct": sum(float(d["humidity_pct"]) for d in window) / n,
+        "precip_mm": max(float(d["precip_mm"]) for d in window),
+    }

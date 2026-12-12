@@ -37,7 +37,7 @@ flowchart LR
 - **Causal Feature Engineering ([`backend/app/ml/features.py`](backend/app/ml/features.py)):** Generates 49 strictly causal features (`<= t`) per `market × variety × grade` series: exact calendar lags (`1, 2, 3, 7, 14` days), 3/7/14/30/90-day rolling stats, intra-day spread, regime ratios, seasonality, and 30-day reporting density.
 - **Chronological Backtesting & Baseline Gate ([`scripts/train_forecast.py`](scripts/train_forecast.py), [`models/model_card.json`](models/model_card.json)):**
   - Split: `train` (`21,750` rows, `2002-03-14`–`2020-11-13`), `val` (`4,658` rows, `2020-11-14`–`2023-04-06`), `test` (`4,666` rows, `2023-04-07`–`2026-11-25`).
-  - Held-out Test MAE (`Rs/kg`): `baseline_last_observation = 1.8447` (`WAPE = 11.6%`, `sMAPE = 11.4%`), `baseline_trailing_median_3 = 2.1897`, `baseline_trailing_median_7 = 2.7815`, `candidate_ml (hgbr_mae_v1) = 2.3456`; empirical 80% interval coverage `79.32%`.
+  - Held-out Test MAE (`Rs/kg`): `baseline_last_observation = 1.8447` (`WAPE = 11.6%`, `sMAPE = 11.4%`), `baseline_trailing_median_3 = 2.1897`, `baseline_trailing_median_7 = 2.7815`, `candidate_ml (hgbr_delta_mae_v2) = 1.8451`; empirical 80% interval coverage `79.34%`. The v2 candidate predicts the *change* from today's price (v1 predicted the level and was biased by −1.06 Rs/kg), and must now beat the best baseline by ≥ 1% MAE to ship, so the gate still selects `baseline_only`. [`scripts/eval_price_feature_ablation.py`](scripts/eval_price_feature_ablation.py) shows CEDA arrivals and weather features do not improve on persistence.
   - Because daily spot prices closely follow a short-term random walk, the inference service ([`backend/app/services/forecast_service.py`](backend/app/services/forecast_service.py)) enforces a baseline gate (`selected_status: "baseline_only"`), shipping `baseline_last_observation` with an 80% empirical prediction band (`prediction_p10` to `prediction_p90`) and explicit freshness/coverage warnings rather than overfit point estimates.
 
 ### 4. Deterministic Net Realisation Optimiser
@@ -52,7 +52,7 @@ Implemented in [`backend/app/services/optimiser.py`](backend/app/services/optimi
 ### 5. NHB Perishability Rules + Live Weather Ripening ML Model
 - **NHB Rule Engine ([`backend/app/services/perishability.py`](backend/app/services/perishability.py)):** Evaluates `mature_green`, `turning`, `firm_ripe`, `overripe`, `unknown`, handling state (`normal`, `bruised`, `wet`), and verified cooling temperatures against National Horticulture Board (NHB) storage guidelines without inventing fake rot percentages.
 - **ML Ripening & Live Weather Classifier ([`scripts/train_ripening_model.py`](scripts/train_ripening_model.py), [`backend/app/services/ripening_model.py`](backend/app/services/ripening_model.py), [`backend/app/services/weather_live.py`](backend/app/services/weather_live.py)):**
-  - Random Forest classifier (`rf_ripening_nhb_weather_v1`) calibrated against NHB biological thermal/moisture/handling thresholds over historical Kolar Open-Meteo weather (`2002–2026`: `20,514` pre-2023 train rows, `4,131` `2023+` test rows; held-out accuracy `0.9973`, macro-F1 `0.9954`).
+  - Random Forest classifier (`rf_ripening_nhb_weather_v2`) calibrated against NHB biological thermal/moisture/handling thresholds (including the **chilling-injury lower bound**) over historical Kolar Open-Meteo weather aggregated over the whole holding window (`2002–2026`: `19,617` pre-2023 train rows, `3,989` `2023+` test rows). Held-out accuracy `0.9967` / macro-F1 `0.9951` measure **agreement with the rule-based surrogate labels, not real-world accuracy**.
   - At inference time (`GET`/`POST /api/v1/ripening-risk` and Step 4 UI), fetches **live 4-day Kolar weather forecasts (`D+0` to `D+3`) from Open-Meteo** (`temperature_2m_max`, `temperature_2m_min`, `temperature_2m_mean`, `relative_humidity_2m_mean`, `precipitation_sum`) — falling back cleanly to historical Kolar medians if offline — and outputs `OK_TO_WAIT`, `WAIT_WITH_CAUTION`, or `SELL_TODAY`, probabilities, spoken explanation, and follow-up questions when lot state is missing.
 
 ### 6. Consent-Gated Service Directory & Lyzr Manager Q&A
@@ -74,7 +74,7 @@ All routes except `/health` are mounted under `/api/v1` (see [`docs/api_contract
 | `POST` | `/api/v1/forecast` | Gated `D+1` modal price estimate + 80% interval (`p10`/`p50`/`p90`) |
 | `POST` | `/api/v1/optimise` | Deterministic net realisation breakdown & constraint-aware ranking |
 | `POST` | `/api/v1/perishability` | NHB rule-based post-harvest holding risk assessment |
-| `GET` / `POST` | `/api/v1/ripening-risk` | Live Open-Meteo weather + `rf_ripening_nhb_weather_v1` wait risk (`D+0..D+3`) |
+| `GET` / `POST` | `/api/v1/ripening-risk` | Live Open-Meteo weather + `rf_ripening_nhb_weather_v2` wait risk (`D+0..D+3`) |
 | `POST` | `/api/v1/recommendation` | Full decision bundle (forecasts, net math, perishability, ripening ML, evidence) |
 | `GET` | `/api/v1/voice-advice` | Flat-query decision + ripening tool endpoint for Voice AI calls |
 | `POST` | `/api/v1/voice-webhook` | Structured voice webhook returning normalised request + localised reply |
@@ -129,7 +129,7 @@ FASALMITRA-AI/
 │                                   # train_ripening_model.py, fetch_ceda_arrivals.py, etc.
 ├── docs/                           # api_contract.md, demo_script.md, data_sources.md,
 │                                   # data_audit_day2.md, model_card.md, demo_assets/
-└── tests/                          # 44 unit & API tests across 9 test modules
+└── tests/                          # 52 unit & API tests across 10 test modules
 ```
 
 ---
@@ -180,7 +180,7 @@ npm run dev --prefix frontend
 
 ### 4. Verify Tests & Production Build
 ```bash
-# Run full backend unit & API test suite (44 tests)
+# Run full backend unit & API test suite (52 tests)
 ./venv/bin/python -m pytest tests/ -v
 
 # Build production frontend bundle
@@ -192,5 +192,5 @@ npm run build --prefix frontend
 ## Known Limitations & Guardrails
 
 - **Historical Price Snapshot (`2002-03-14` to `2026-11-26`):** Official AGMARKNET/e-NAM live endpoints are restricted by tokens/CAPTCHAs or server timeouts ([`docs/data_sources.md`](docs/data_sources.md)), so prices reflect the dated canonical snapshot rather than live intraday quotes.
-- **Surrogate Ripening Labels:** `rf_ripening_nhb_weather_v1` is calibrated against published NHB post-harvest temperature, humidity, and handling thresholds over historical Kolar weather rather than empirical lab decay trials ([`models/ripening_model_card.json`](models/ripening_model_card.json)).
+- **Surrogate Ripening Labels:** `rf_ripening_nhb_weather_v2` is calibrated against published NHB post-harvest temperature, humidity, and handling thresholds over historical Kolar weather rather than empirical lab decay trials; its probabilities are uncalibrated and live weather changes only ~3% of predictions (see `weather_sensitivity` in the model card) ([`models/ripening_model_card.json`](models/ripening_model_card.json)).
 - **Prototype Service Directory:** Contacts in [`data/reference/service_registry.csv`](data/reference/service_registry.csv) are flagged `synthetic_demo_only` / `demo_placeholder`; all quote submissions return `status: "demo_request_not_sent"`.

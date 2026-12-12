@@ -1,17 +1,29 @@
 {
-  "model_version": "rf_ripening_nhb_weather_v1",
-  "generated_at": "2026-12-12T12:12:07+05:30",
+  "model_version": "rf_ripening_nhb_weather_v2",
+  "generated_at": "2026-12-12T12:49:32+05:30",
   "purpose": "Predict tomato wait-vs-sell-today ripening/spoilage risk using lot state and Open-Meteo weather.",
   "calibration_note": "Trained as an NHB biological threshold surrogate over real historical Kolar Open-Meteo weather (2002-2026); labels reflect NHB postharvest thermal/moisture thresholds, not observed field rot.",
+  "label_source": "rule_function_nhb_surrogate",
+  "metric_interpretation": "test_metrics measure agreement with the rule-based surrogate labels, NOT real-world accuracy. Probabilities are not calibrated against observed outcomes.",
+  "weather_features": "mean temp / mean humidity / max daily rain over the holding window D+0..D+wait_days",
+  "chilling_injury_modelled": true,
   "split": {
     "train_years": "< 2023",
     "test_years": ">= 2023",
-    "train_rows": 20514,
-    "test_rows": 4131
+    "train_rows": 19617,
+    "test_rows": 3989
   },
   "test_metrics": {
-    "accuracy": 0.9973,
-    "macro_f1": 0.9954
+    "accuracy": 0.9967,
+    "macro_f1": 0.9951
+  },
+  "weather_sensitivity": {
+    "share_of_test_predictions_changed_when_weather_neutralised": 0.0328
+  },
+  "class_balance_all_rows": {
+    "high": 0.737,
+    "medium": 0.138,
+    "low": 0.125
   },
   "features": [
     "maturity_stage",
@@ -20,6 +32,7 @@
     "storage_available",
     "effective_temp_c",
     "temp_excess_deg",
+    "temp_below_min_deg",
     "ambient_temp_c",
     "ambient_humidity_pct",
     "precip_mm"

@@ -9,18 +9,15 @@ import joblib
 import pandas as pd
 
 from backend.app.schemas.ripening import RipeningRiskRequest, RipeningRiskResponse, Verdict
-from backend.app.services.weather_live import fetch_kolar_weather_horizon
+from backend.app.services.perishability import NHB_TOMATO_GUIDANCE
+from backend.app.services.weather_live import fetch_kolar_weather_horizon, holding_window_weather
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_RIPENING_MODEL_PATH = PROJECT_ROOT / "models" / "ripening_risk_model.joblib"
 
-IDEAL_MAX_TEMP_C: dict[str, float] = {
-    "mature_green": 15.0,
-    "turning": 13.0,
-    "firm_ripe": 10.0,
-    "overripe": 10.0,
-    "unknown": 13.0,
-}
+# Single source of truth shared with perishability.py and scripts/train_ripening_model.py.
+IDEAL_MAX_TEMP_C: dict[str, float] = {k: float(v["temp_max_c"]) for k, v in NHB_TOMATO_GUIDANCE.items()}
+MIN_SAFE_TEMP_C: dict[str, float] = {k: float(v["temp_min_c"]) for k, v in NHB_TOMATO_GUIDANCE.items()}
 
 MARKET_COORDS: dict[str, tuple[float, float]] = {
     "KOLAR_APMC": (13.1367, 78.1292),
@@ -78,14 +75,18 @@ def predict_ripening_wait_risk(
     day_idx = min(max(req.wait_days, 0), len(forecast_days) - 1)
     day_w = forecast_days[day_idx]
 
-    ambient_temp_c = float(day_w["temp_mean_c"])
-    ambient_humidity_pct = float(day_w["humidity_pct"])
-    precip_mm = float(day_w["precip_mm"])
+    # Features describe the whole holding window D+0..D+wait (identical to training).
+    window_wx = holding_window_weather(forecast_days, req.wait_days)
+    ambient_temp_c = float(window_wx["ambient_temp_c"])
+    ambient_humidity_pct = float(window_wx["ambient_humidity_pct"])
+    precip_mm = float(window_wx["precip_mm"])
 
     use_verified_storage = req.storage_available and req.storage_temp_c is not None
     effective_temp_c = float(req.storage_temp_c) if use_verified_storage else ambient_temp_c
     ideal_max = IDEAL_MAX_TEMP_C.get(req.maturity_stage, 13.0)
+    min_safe = MIN_SAFE_TEMP_C.get(req.maturity_stage, 10.0)
     temp_excess = effective_temp_c - ideal_max
+    temp_below_min = max(0.0, min_safe - effective_temp_c)
 
     bundle = _load_ripening_bundle(str(model_path))
     model_version = "fallback_heuristic"
@@ -104,12 +105,14 @@ def predict_ripening_wait_risk(
                     "storage_available": int(req.storage_available),
                     "effective_temp_c": round(effective_temp_c, 2),
                     "temp_excess_deg": round(temp_excess, 2),
+                    "temp_below_min_deg": round(temp_below_min, 2),
                     "ambient_temp_c": round(ambient_temp_c, 2),
                     "ambient_humidity_pct": round(ambient_humidity_pct, 2),
                     "precip_mm": round(precip_mm, 2),
                 }
             ]
         )
+        X = X[list(bundle.get("feature_cols", X.columns))]  # older bundles may lack newer columns
         probs = clf.predict_proba(X)[0]  # type: ignore[attr-defined]
         prob_map = {str(cls_name): float(prob) for cls_name, prob in zip(classes, probs)}
         p_low = prob_map.get("low", 0.0)
@@ -132,14 +135,19 @@ def predict_ripening_wait_risk(
 
     reasons: list[str] = [
         (
-            f"Weather on {day_w['date']} ({weather_source}): mean {ambient_temp_c:.1f}°C "
-            f"(high {day_w['temp_max_c']:.1f}°C), humidity {ambient_humidity_pct:.0f}%, rain {precip_mm:.1f} mm."
+            f"Weather over the {req.wait_days}-day hold to {day_w['date']} ({weather_source}): "
+            f"mean {ambient_temp_c:.1f}°C, humidity {ambient_humidity_pct:.0f}%, wettest day {precip_mm:.1f} mm."
         ),
         (
             f"Effective holding temp is {effective_temp_c:.1f}°C vs NHB ideal <= {ideal_max:.0f}°C "
             f"for {req.maturity_stage.replace('_', ' ')} tomatoes."
         ),
     ]
+    if use_verified_storage and temp_below_min > 0 and req.wait_days >= 1:
+        reasons.append(
+            f"Storage at {effective_temp_c:.1f}°C is below the NHB minimum of {min_safe:.0f}°C for "
+            f"{req.maturity_stage.replace('_', ' ')} tomatoes (chilling injury risk)."
+        )
     if req.wait_days >= 1 and not req.storage_available:
         reasons.append("No cold storage available; ambient temperatures accelerate softening and weight loss.")
     if req.handling_condition in {"bruised", "wet"}:

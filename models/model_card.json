@@ -1,11 +1,13 @@
 {
-  "model_version": "hgbr_mae_v1",
-  "generated_at": "2026-12-06T22:08:53+05:30",
+  "model_version": "hgbr_delta_mae_v2",
+  "generated_at": "2026-12-12T12:49:29+05:30",
   "target": "modal_price_rs_per_kg at report_date = t + 1 calendar day",
   "algorithm": "scikit-learn HistGradientBoostingRegressor (fallback for CatBoost/LightGBM)",
+  "target_mode": "delta: model predicts (modal_t+1 - modal_t); reported predictions are modal_t + delta",
+  "gate_min_relative_improvement": 0.01,
   "selected_status": "baseline_only",
   "selected_method": "baseline_last_observation",
-  "selection_reason": "Candidate hgbr_mae_v1 test MAE (2.3456 Rs/kg) did not beat baseline_last_observation (1.8447 Rs/kg); shipping baseline_last_observation per Day 8 gate.",
+  "selection_reason": "Candidate hgbr_delta_mae_v2 test MAE (1.8451 Rs/kg) did not beat baseline_last_observation (1.8447 Rs/kg) by the required 1% margin (needs < 1.8263); shipping baseline_last_observation per Day 8 gate.",
   "features": [
     "market_id",
     "market_group",
@@ -84,7 +86,7 @@
       "val_end": "2017-03-18",
       "baseline_last_mae": 1.6289,
       "baseline_median7_mae": 2.1662,
-      "candidate_mae": 1.8681
+      "candidate_mae": 1.6242
     },
     {
       "fold": 2,
@@ -94,7 +96,7 @@
       "val_end": "2020-04-02",
       "baseline_last_mae": 1.359,
       "baseline_median7_mae": 1.7091,
-      "candidate_mae": 1.4041
+      "candidate_mae": 1.3502
     },
     {
       "fold": 3,
@@ -104,7 +106,7 @@
       "val_end": "2023-04-06",
       "baseline_last_mae": 1.5055,
       "baseline_median7_mae": 1.9524,
-      "candidate_mae": 1.5865
+      "candidate_mae": 1.504
     }
   ],
   "test_metrics": {
@@ -131,12 +133,12 @@
     },
     "candidate_ml": {
       "count": 4666,
-      "mae_rs_per_kg": 2.3456,
-      "wape_pct": 14.75,
-      "smape_pct": 12.67,
-      "signed_bias_rs_per_kg": -1.0627
+      "mae_rs_per_kg": 1.8451,
+      "wape_pct": 11.6,
+      "smape_pct": 11.42,
+      "signed_bias_rs_per_kg": -0.2098
     },
-    "quantile_interval_80_coverage_pct": 79.32
+    "quantile_interval_80_coverage_pct": 79.34
   },
   "per_market_metrics": [
     {
@@ -145,9 +147,9 @@
       "sufficient_test_volume_ge_15": true,
       "baseline_last_mae": 1.3289,
       "baseline_median7_mae": 2.3881,
-      "candidate_mae": 1.9972,
-      "candidate_bias": -0.8803,
-      "interval_coverage_pct": 82.06
+      "candidate_mae": 1.3954,
+      "candidate_bias": -0.0923,
+      "interval_coverage_pct": 82.97
     },
     {
       "market_id": "CHINTAMANI",
@@ -155,9 +157,9 @@
       "sufficient_test_volume_ge_15": true,
       "baseline_last_mae": 1.8313,
       "baseline_median7_mae": 2.5147,
-      "candidate_mae": 2.2127,
-      "candidate_bias": -0.9957,
-      "interval_coverage_pct": 80.55
+      "candidate_mae": 1.7907,
+      "candidate_bias": -0.1878,
+      "interval_coverage_pct": 82.7
     },
     {
       "market_id": "BANGARPET",
@@ -165,9 +167,9 @@
       "sufficient_test_volume_ge_15": true,
       "baseline_last_mae": 2.8495,
       "baseline_median7_mae": 3.9384,
-      "candidate_mae": 3.7199,
-      "candidate_bias": -2.0496,
-      "interval_coverage_pct": 73.11
+      "candidate_mae": 2.8275,
+      "candidate_bias": -0.219,
+      "interval_coverage_pct": 74.08
     },
     {
       "market_id": "MULABAGILU",
@@ -175,9 +177,9 @@
       "sufficient_test_volume_ge_15": true,
       "baseline_last_mae": 1.4706,
       "baseline_median7_mae": 2.6661,
-      "candidate_mae": 1.9071,
-      "candidate_bias": -0.8368,
-      "interval_coverage_pct": 82.7
+      "candidate_mae": 1.4959,
+      "candidate_bias": -0.2354,
+      "interval_coverage_pct": 83.97
     },
     {
       "market_id": "SRINIVASAPUR",
@@ -185,9 +187,9 @@
       "sufficient_test_volume_ge_15": true,
       "baseline_last_mae": 4.2943,
       "baseline_median7_mae": 4.3611,
-      "candidate_mae": 4.731,
-      "candidate_bias": -2.5714,
-      "interval_coverage_pct": 66.49
+      "candidate_mae": 4.0267,
+      "candidate_bias": -0.4281,
+      "interval_coverage_pct": 68.39
     },
     {
       "market_id": "GOWRIBIDANOOR",
@@ -195,9 +197,9 @@
       "sufficient_test_volume_ge_15": true,
       "baseline_last_mae": 0.9735,
       "baseline_median7_mae": 2.95,
-      "candidate_mae": 1.8613,
-      "candidate_bias": -0.9885,
-      "interval_coverage_pct": 86.14
+      "candidate_mae": 1.0341,
+      "candidate_bias": -0.11,
+      "interval_coverage_pct": 84.66
     },
     {
       "market_id": "KOLAR_APMC",
@@ -205,9 +207,9 @@
       "sufficient_test_volume_ge_15": true,
       "baseline_last_mae": 0.9234,
       "baseline_median7_mae": 1.6711,
-      "candidate_mae": 0.9849,
-      "candidate_bias": -0.1554,
-      "interval_coverage_pct": 89.36
+      "candidate_mae": 0.9572,
+      "candidate_bias": 0.0208,
+      "interval_coverage_pct": 87.94
     },
     {
       "market_id": "CHICKKABALLAPURA",
@@ -215,9 +217,9 @@
       "sufficient_test_volume_ge_15": true,
       "baseline_last_mae": 1.8767,
       "baseline_median7_mae": 4.1099,
-      "candidate_mae": 3.4681,
-      "candidate_bias": -2.2724,
-      "interval_coverage_pct": 74.91
+      "candidate_mae": 1.9067,
+      "candidate_bias": -0.2024,
+      "interval_coverage_pct": 79.21
     },
     {
       "market_id": "BANGARPET_APMC",
@@ -225,9 +227,9 @@
       "sufficient_test_volume_ge_15": true,
       "baseline_last_mae": 1.8361,
       "baseline_median7_mae": 1.9857,
-      "candidate_mae": 1.8532,
-      "candidate_bias": -0.572,
-      "interval_coverage_pct": 74.59
+      "candidate_mae": 1.8109,
+      "candidate_bias": -0.4629,
+      "interval_coverage_pct": 66.39
     },
     {
       "market_id": "MULBAGAL_APMC",
@@ -235,9 +237,9 @@
       "sufficient_test_volume_ge_15": true,
       "baseline_last_mae": 1.1352,
       "baseline_median7_mae": 1.7482,
-      "candidate_mae": 1.235,
-      "candidate_bias": -0.1468,
-      "interval_coverage_pct": 83.41
+      "candidate_mae": 1.1714,
+      "candidate_bias": -0.0331,
+      "interval_coverage_pct": 77.29
     },
     {
       "market_id": "SRINIVASAPUR_APMC",
@@ -245,9 +247,9 @@
       "sufficient_test_volume_ge_15": true,
       "baseline_last_mae": 2.7802,
       "baseline_median7_mae": 3.3804,
-      "candidate_mae": 2.7302,
-      "candidate_bias": -0.4988,
-      "interval_coverage_pct": 66.44
+      "candidate_mae": 2.6813,
+      "candidate_bias": -0.3545,
+      "interval_coverage_pct": 64.43
     },
     {
       "market_id": "CHINTAMANI_APMC",
@@ -255,9 +257,9 @@
       "sufficient_test_volume_ge_15": true,
       "baseline_last_mae": 0.8025,
       "baseline_median7_mae": 1.4252,
-      "candidate_mae": 0.9286,
-      "candidate_bias": -0.033,
-      "interval_coverage_pct": 89.73
+      "candidate_mae": 0.8428,
+      "candidate_bias": 0.0063,
+      "interval_coverage_pct": 89.04
     },
     {
       "market_id": "BHAGEPALLI_APMC",
@@ -265,9 +267,9 @@
       "sufficient_test_volume_ge_15": true,
       "baseline_last_mae": 2.716,
       "baseline_median7_mae": 3.7001,
-      "candidate_mae": 2.8552,
-      "candidate_bias": -0.9142,
-      "interval_coverage_pct": 68.75
+      "candidate_mae": 2.7668,
+      "candidate_bias": -0.7486,
+      "interval_coverage_pct": 70.31
     },
     {
       "market_id": "MULABAGILU_APMC",
@@ -275,9 +277,9 @@
       "sufficient_test_volume_ge_15": true,
       "baseline_last_mae": 1.0537,
       "baseline_median7_mae": 1.538,
-      "candidate_mae": 1.0896,
-      "candidate_bias": -0.0805,
-      "interval_coverage_pct": 83.48
+      "candidate_mae": 1.0509,
+      "candidate_bias": -0.0893,
+      "interval_coverage_pct": 85.22
     },
     {
       "market_id": "GOWRIBIDANOOR_APMC",
@@ -285,9 +287,9 @@
       "sufficient_test_volume_ge_15": true,
       "baseline_last_mae": 2.3827,
       "baseline_median7_mae": 3.1296,
-      "candidate_mae": 2.9289,
-      "candidate_bias": -1.4278,
-      "interval_coverage_pct": 72.84
+      "candidate_mae": 2.7355,
+      "candidate_bias": -0.785,
+      "interval_coverage_pct": 67.9
     },
     {
       "market_id": "CHICKKABALLAPURA_APMC",
@@ -295,9 +297,9 @@
       "sufficient_test_volume_ge_15": true,
       "baseline_last_mae": 0.5893,
       "baseline_median7_mae": 1.2889,
-      "candidate_mae": 0.8179,
-      "candidate_bias": -0.1588,
-      "interval_coverage_pct": 93.15
+      "candidate_mae": 0.6939,
+      "candidate_bias": -0.2645,
+      "interval_coverage_pct": 91.78
     },
     {
       "market_id": "MALUR",
@@ -305,8 +307,8 @@
       "sufficient_test_volume_ge_15": false,
       "baseline_last_mae": 1.0,
       "baseline_median7_mae": 3.525,
-      "candidate_mae": 0.8181,
-      "candidate_bias": 0.8181,
+      "candidate_mae": 0.958,
+      "candidate_bias": 0.958,
       "interval_coverage_pct": 100.0
     }
   ],
@@ -318,18 +320,28 @@
       "grade": "FAQ",
       "modal_t_kg": 13.3,
       "actual_target_y_kg": 100.0,
-      "pred_ml_kg": 14.7,
-      "abs_error_kg": 85.3
+      "pred_ml_kg": 13.3,
+      "abs_error_kg": 86.7
     },
     {
-      "report_date": "2023-07-28",
+      "report_date": "2023-08-25",
+      "market_id": "CHINTAMANI",
+      "variety": "Tomato",
+      "grade": "FAQ",
+      "modal_t_kg": 100.0,
+      "actual_target_y_kg": 16.6,
+      "pred_ml_kg": 92.76,
+      "abs_error_kg": 76.16
+    },
+    {
+      "report_date": "2023-07-29",
       "market_id": "SRINIVASAPUR",
       "variety": "Tomato",
       "grade": "FAQ",
-      "modal_t_kg": 80.0,
-      "actual_target_y_kg": 126.67,
-      "pred_ml_kg": 48.55,
-      "abs_error_kg": 78.12
+      "modal_t_kg": 126.67,
+      "actual_target_y_kg": 66.67,
+      "pred_ml_kg": 121.02,
+      "abs_error_kg": 54.35
     },
     {
       "report_date": "2023-07-30",
@@ -338,34 +350,26 @@
       "grade": "FAQ",
       "modal_t_kg": 66.67,
       "actual_target_y_kg": 120.0,
-      "pred_ml_kg": 45.65,
-      "abs_error_kg": 74.35
+      "pred_ml_kg": 66.31,
+      "abs_error_kg": 53.69
     },
     {
-      "report_date": "2023-06-23",
-      "market_id": "CHINTAMANI",
-      "variety": "Tomato",
-      "grade": "FAQ",
-      "modal_t_kg": 23.0,
-      "actual_target_y_kg": 70.0,
-      "pred_ml_kg": 22.14,
-      "abs_error_kg": 47.86
-    },
-    {
-      "report_date": "2023-07-26",
+      "report_date": "2023-07-28",
       "market_id": "SRINIVASAPUR",
       "variety": "Tomato",
       "grade": "FAQ",
-      "modal_t_kg": 66.67,
-      "actual_target_y_kg": 93.33,
-      "pred_ml_kg": 46.62,
-      "abs_error_kg": 46.71
+      "modal_t_kg": 80.0,
+      "actual_target_y_kg": 126.67,
+      "pred_ml_kg": 77.9,
+      "abs_error_kg": 48.77
     }
   ],
   "limitations": [
     "Only predicts next calendar day (t+1) when a real observation exists; irregular series return forecast_status='unavailable'.",
     "Wholesale APMC modal prices are not guaranteed farm-gate sale prices.",
     "Markets with fewer than 15 held-out test samples do not receive market-specific accuracy claims.",
-    "Arrivals quantity is unavailable in the OGD price dataset; sudden supply shocks cause large single-day jumps."
+    "Arrivals quantity is unavailable in the OGD price dataset; sudden supply shocks cause large single-day jumps.",
+    "CEDA arrivals and Open-Meteo weather were tested as extra features (scripts/eval_price_feature_ablation.py) and did not beat persistence on the held-out window, so they are not used.",
+    "The same physical market appears under several market_id spellings (e.g. KOLAR / KOLAR_APMC), which splits its price history into separate series."
   ]
 }

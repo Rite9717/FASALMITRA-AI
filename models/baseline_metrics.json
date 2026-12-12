@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-06T22:08:30+05:30",
+  "generated_at": "2026-12-12T12:49:11+05:30",
   "target": "modal_price_rs_per_kg at report_date = t + 1 calendar day",
   "split_windows": {
     "train_start": "2002-03-14",

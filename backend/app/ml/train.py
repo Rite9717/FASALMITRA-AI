@@ -31,7 +31,17 @@ DEFAULT_MODELS_DIR = PROJECT_ROOT / "models"
 DEFAULT_DOCS_DIR = PROJECT_ROOT / "docs"
 IST = ZoneInfo("Asia/Kolkata")
 
-MODEL_VERSION = "hgbr_mae_v1"
+MODEL_VERSION = "hgbr_delta_mae_v2"
+
+# v2: the models predict the CHANGE from today's modal price (target_y - modal_t) instead of the
+# price level. Daily mandi prices are close to a random walk, so a level model wastes capacity
+# re-learning "tomorrow ~ today" and ended up biased (-1.06 Rs/kg in v1). Predicting the delta
+# makes persistence the starting point; the model only has to learn the correction.
+TARGET_MODE = "delta"
+
+# The ML candidate must beat the best baseline by at least this relative margin before it is
+# shipped. A 0.2% MAE edge on ~4.7k autocorrelated rows is noise, not evidence.
+GATE_MIN_RELATIVE_IMPROVEMENT = 0.01
 
 CATEGORICAL_FEATURES: tuple[str, ...] = (
     "market_id",
@@ -165,6 +175,11 @@ def global_chronological_split(
     return train_df, val_df, test_df, windows
 
 
+def _delta_target(df: pd.DataFrame) -> np.ndarray:
+    """Regression target: next-day modal price minus today's modal price (Rs/kg)."""
+    return (df["target_y"] - df["modal_t"]).to_numpy(dtype=float)
+
+
 def _prepare_X(df: pd.DataFrame) -> pd.DataFrame:
     X = df[list(ALL_FEATURE_COLS)].copy()
     for col in CATEGORICAL_FEATURES:
@@ -246,9 +261,9 @@ def _run_expanding_window_backtest(train_val_df: pd.DataFrame, folds: int = 3) -
             continue
 
         model = _build_hgbr_pipeline(loss="absolute_error", max_iter=200)
-        model.fit(_prepare_X(tr), tr["target_y"].to_numpy(dtype=float))
+        model.fit(_prepare_X(tr), _delta_target(tr))
         y_va = va["target_y"].to_numpy(dtype=float)
-        pred_ml = model.predict(_prepare_X(va))
+        pred_ml = np.maximum(0.0, va["modal_t"].to_numpy(dtype=float) + model.predict(_prepare_X(va)))
         pred_last = va["modal_t"].to_numpy(dtype=float)
         pred_med7 = va["rolling_median_7"].to_numpy(dtype=float)
 
@@ -397,15 +412,16 @@ def train_and_evaluate(
 
     # 2. Tune conservative max_iter on validation set (never touching test!)
     X_train = _prepare_X(train_df)
-    y_train = train_df["target_y"].to_numpy(dtype=float)
+    y_train = _delta_target(train_df)
     X_val = _prepare_X(val_df)
+    val_modal_t = val_df["modal_t"].to_numpy(dtype=float)
 
     best_iter = 150
     best_val_mae = float("inf")
     for n_iter in (80, 150, 250):
         cand = _build_hgbr_pipeline(loss="absolute_error", max_iter=n_iter, learning_rate=0.04, max_depth=5)
         cand.fit(X_train, y_train)
-        val_mae = float(np.mean(np.abs(y_val - cand.predict(X_val))))
+        val_mae = float(np.mean(np.abs(y_val - np.maximum(0.0, val_modal_t + cand.predict(X_val)))))
         if val_mae < best_val_mae:
             best_val_mae = val_mae
             best_iter = n_iter
@@ -414,14 +430,15 @@ def train_and_evaluate(
 
     # Fit final candidate on train+val (strictly before test_cutoff_date)
     X_train_val = _prepare_X(train_val_df)
-    y_train_val = train_val_df["target_y"].to_numpy(dtype=float)
+    y_train_val = _delta_target(train_val_df)
     X_test = _prepare_X(test_df)
+    test_modal_t = test_df["modal_t"].to_numpy(dtype=float)
 
     point_model = _build_hgbr_pipeline(
         loss="absolute_error", max_iter=best_iter, learning_rate=0.04, max_depth=5
     )
     point_model.fit(X_train_val, y_train_val)
-    test_pred_ml = np.maximum(0.0, point_model.predict(X_test))
+    test_pred_ml = np.maximum(0.0, test_modal_t + point_model.predict(X_test))
     test_ml_metrics = compute_regression_metrics(y_test, test_pred_ml)
 
     # Train quantile models q10, q50, q90 on train_val for prediction intervals
@@ -432,9 +449,9 @@ def train_and_evaluate(
     q50_model.fit(X_train_val, y_train_val)
     q90_model.fit(X_train_val, y_train_val)
 
-    pred_p10 = np.maximum(0.0, q10_model.predict(X_test))
-    pred_p50 = np.maximum(0.0, q50_model.predict(X_test))
-    pred_p90 = np.maximum(pred_p10, q90_model.predict(X_test))
+    pred_p10 = np.maximum(0.0, test_modal_t + q10_model.predict(X_test))
+    pred_p50 = np.maximum(0.0, test_modal_t + q50_model.predict(X_test))
+    pred_p90 = np.maximum(pred_p10, test_modal_t + q90_model.predict(X_test))
     # Enforce monotonic p10 <= p50 <= p90
     pred_p10 = np.minimum(pred_p10, test_pred_ml)
     pred_p90 = np.maximum(pred_p90, test_pred_ml)
@@ -454,15 +471,18 @@ def train_and_evaluate(
 
     # Strict Day 8 selection gate
     ml_mae = float(test_ml_metrics["mae_rs_per_kg"])
-    beats_both_baselines = ml_mae < best_baseline_mae and len(train_val_df) >= 180
+    required_mae = best_baseline_mae * (1.0 - GATE_MIN_RELATIVE_IMPROVEMENT)
+    beats_both_baselines = ml_mae < required_mae and len(train_val_df) >= 180
     selected_status = "accepted" if beats_both_baselines else "baseline_only"
     selected_method = MODEL_VERSION if beats_both_baselines else best_baseline_name
     selection_reason = (
         f"Candidate {MODEL_VERSION} achieved test MAE {ml_mae:.4f} Rs/kg, beating "
-        f"{best_baseline_name} ({best_baseline_mae:.4f} Rs/kg) on {len(test_df):,} held-out test rows."
+        f"{best_baseline_name} ({best_baseline_mae:.4f} Rs/kg) by more than the "
+        f"{GATE_MIN_RELATIVE_IMPROVEMENT:.0%} gate margin on {len(test_df):,} held-out test rows."
         if beats_both_baselines
         else f"Candidate {MODEL_VERSION} test MAE ({ml_mae:.4f} Rs/kg) did not beat "
-        f"{best_baseline_name} ({best_baseline_mae:.4f} Rs/kg); shipping {best_baseline_name} per Day 8 gate."
+        f"{best_baseline_name} ({best_baseline_mae:.4f} Rs/kg) by the required {GATE_MIN_RELATIVE_IMPROVEMENT:.0%} "
+        f"margin (needs < {required_mae:.4f}); shipping {best_baseline_name} per Day 8 gate."
     )
 
     per_market = _evaluate_per_market(
@@ -491,6 +511,7 @@ def train_and_evaluate(
 
     bundle = {
         "model_version": MODEL_VERSION,
+        "target_mode": TARGET_MODE,
         "selected_status": selected_status,
         "selected_method": selected_method,
         "feature_cols": list(ALL_FEATURE_COLS),
@@ -515,6 +536,8 @@ def train_and_evaluate(
         "generated_at": dt.datetime.now(tz=IST).isoformat(timespec="seconds"),
         "target": "modal_price_rs_per_kg at report_date = t + 1 calendar day",
         "algorithm": "scikit-learn HistGradientBoostingRegressor (fallback for CatBoost/LightGBM)",
+        "target_mode": f"{TARGET_MODE}: model predicts (modal_t+1 - modal_t); reported predictions are modal_t + delta",
+        "gate_min_relative_improvement": GATE_MIN_RELATIVE_IMPROVEMENT,
         "selected_status": selected_status,
         "selected_method": selected_method,
         "selection_reason": selection_reason,
@@ -536,6 +559,8 @@ def train_and_evaluate(
             "Wholesale APMC modal prices are not guaranteed farm-gate sale prices.",
             "Markets with fewer than 15 held-out test samples do not receive market-specific accuracy claims.",
             "Arrivals quantity is unavailable in the OGD price dataset; sudden supply shocks cause large single-day jumps.",
+            "CEDA arrivals and Open-Meteo weather were tested as extra features (scripts/eval_price_feature_ablation.py) and did not beat persistence on the held-out window, so they are not used.",
+            "The same physical market appears under several market_id spellings (e.g. KOLAR / KOLAR_APMC), which splits its price history into separate series.",
         ],
     }
     (models_dir / "model_card.json").write_text(
@@ -549,7 +574,8 @@ def train_and_evaluate(
         f"- **Candidate Model:** `{MODEL_VERSION}` (`scikit-learn HistGradientBoostingRegressor`, used per Day 8 fallback because `catboost`/`lightgbm` are not installed)",
         f"- **Selected Status:** **`{selected_status}`** → Selected method: **`{selected_method}`**",
         f"- **Decision Reason:** {selection_reason}",
-        f"- **Target:** Next calendar-day (`t+1`) `modal_price_rs_per_kg` (strictly same `market_id × variety × grade` series)",
+        f"- **Target:** Next calendar-day (`t+1`) `modal_price_rs_per_kg` (strictly same `market_id × variety × grade` series); the model is trained on the *change* from today's price and reported as `modal_t + delta`",
+        f"- **Ship gate:** candidate must beat the best baseline by ≥ {GATE_MIN_RELATIVE_IMPROVEMENT:.0%} MAE",
         "",
         "## Chronological 70 / 15 / 15 Split",
         f"- **Train:** `{windows['train_start']}` → `{windows['train_end']}` (`{baseline_payload['counts']['train_count']:,}` rows)",

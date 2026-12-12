@@ -281,9 +281,11 @@ def predict_next_day_price(
         for col in bundle["numeric_cols"]:  # type: ignore[attr-defined]
             X_pred[col] = pd.to_numeric(X_pred[col], errors="coerce").astype(float)
 
-        p50 = float(np.maximum(0.0, bundle["point_model"].predict(X_pred)[0]))  # type: ignore[attr-defined]
-        p10 = float(np.maximum(0.0, bundle["q10_model"].predict(X_pred)[0]))  # type: ignore[attr-defined]
-        p90 = float(np.maximum(p10, bundle["q90_model"].predict(X_pred)[0]))  # type: ignore[attr-defined]
+        # v2 bundles predict the change from today's modal price; v1 bundles predict the level.
+        offset = float(latest_row["modal_t"]) if bundle.get("target_mode", "level") == "delta" else 0.0
+        p50 = float(np.maximum(0.0, offset + bundle["point_model"].predict(X_pred)[0]))  # type: ignore[attr-defined]
+        p10 = float(np.maximum(0.0, offset + bundle["q10_model"].predict(X_pred)[0]))  # type: ignore[attr-defined]
+        p90 = float(np.maximum(p10, offset + bundle["q90_model"].predict(X_pred)[0]))  # type: ignore[attr-defined]
         p10 = min(p10, p50)
         p90 = max(p90, p50)
 
