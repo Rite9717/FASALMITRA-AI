@@ -1,0 +1,32 @@
+{
+  "model_version": "rf_ripening_nhb_weather_v1",
+  "generated_at": "2026-12-12T12:12:07+05:30",
+  "purpose": "Predict tomato wait-vs-sell-today ripening/spoilage risk using lot state and Open-Meteo weather.",
+  "calibration_note": "Trained as an NHB biological threshold surrogate over real historical Kolar Open-Meteo weather (2002-2026); labels reflect NHB postharvest thermal/moisture thresholds, not observed field rot.",
+  "split": {
+    "train_years": "< 2023",
+    "test_years": ">= 2023",
+    "train_rows": 20514,
+    "test_rows": 4131
+  },
+  "test_metrics": {
+    "accuracy": 0.9973,
+    "macro_f1": 0.9954
+  },
+  "features": [
+    "maturity_stage",
+    "handling_condition",
+    "wait_days",
+    "storage_available",
+    "effective_temp_c",
+    "temp_excess_deg",
+    "ambient_temp_c",
+    "ambient_humidity_pct",
+    "precip_mm"
+  ],
+  "classes": [
+    "high",
+    "low",
+    "medium"
+  ]
+}

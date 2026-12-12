@@ -1,14 +1,16 @@
 import React, { useState } from "react";
-import WarningBanner from "./components/WarningBanner";
 import { SAMPLE_FARMER_CASE } from "./data/sampleFarmerCase";
 import { SUPPORTED_LANGUAGES, TRANSLATIONS } from "./i18n/translations";
 import IntakePage from "./pages/IntakePage";
 import MarketComparisonPage from "./pages/MarketComparisonPage";
 import NetCalculationPage from "./pages/NetCalculationPage";
+import RecommendationPage from "./pages/RecommendationPage";
+import VoiceAgentPage from "./pages/VoiceAgentPage";
+import WelcomePage from "./pages/WelcomePage";
 
 export default function App() {
   const [lang, setLang] = useState("en");
-  const [step, setStep] = useState("intake");
+  const [step, setStep] = useState("welcome");
   const [formState, setFormState] = useState({ ...SAMPLE_FARMER_CASE });
   const [confirmedCase, setConfirmedCase] = useState({
     ...SAMPLE_FARMER_CASE,
@@ -22,13 +24,35 @@ export default function App() {
     setStep("markets");
   };
 
+  const handleVoiceCompleted = (builtCase) => {
+    setFormState(builtCase);
+    setConfirmedCase(builtCase);
+  };
+
+  const navItems = [
+    { id: "welcome", label: `⌂ ${t.steps.welcome}` },
+    { id: "voice", label: `🎙️ ${t.steps.voice}` },
+    { id: "intake", label: t.steps.intake },
+    { id: "markets", label: t.steps.markets },
+    { id: "calculation", label: t.steps.calculation },
+    { id: "recommendation", label: t.steps.recommendation },
+  ];
+
   return (
     <div className="app-shell">
       <header className="top-bar">
-        <div>
-          <h1>{t.appTitle}</h1>
-          <p>{t.appSubtitle}</p>
-        </div>
+        <button
+          type="button"
+          className="brand-home-btn"
+          onClick={() => setStep("welcome")}
+          title={t.steps.welcome}
+        >
+          <span className="brand-dot" aria-hidden="true">🍅</span>
+          <span>
+            <h1>{t.appTitle}</h1>
+            <p>{t.appSubtitle}</p>
+          </span>
+        </button>
         <div className="lang-switcher" role="group" aria-label={t.languageLabel}>
           {SUPPORTED_LANGUAGES.map((item) => (
             <button
@@ -43,23 +67,39 @@ export default function App() {
         </div>
       </header>
 
-      <nav className="step-nav" aria-label="Workflow steps">
-        {[
-          { id: "intake", label: t.steps.intake },
-          { id: "markets", label: t.steps.markets },
-          { id: "calculation", label: t.steps.calculation },
-          { id: "recommendation", label: t.steps.recommendation },
-        ].map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={`step-tab ${step === item.id ? "active" : ""}`}
-            onClick={() => setStep(item.id)}
-          >
-            {item.label}
-          </button>
-        ))}
-      </nav>
+      {step !== "welcome" && (
+        <nav className="step-nav step-nav-6" aria-label="Workflow steps">
+          {navItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`step-tab ${step === item.id ? "active" : ""}`}
+              onClick={() => setStep(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+      )}
+
+      {step === "welcome" && (
+        <WelcomePage
+          t={t}
+          onChooseVoice={() => setStep("voice")}
+          onChooseManual={() => setStep("intake")}
+        />
+      )}
+
+      {step === "voice" && (
+        <VoiceAgentPage
+          lang={lang}
+          t={t}
+          onVoiceCompleted={handleVoiceCompleted}
+          onGoMarkets={() => setStep("markets")}
+          onGoAdvice={() => setStep("recommendation")}
+          onGoManual={() => setStep("intake")}
+        />
+      )}
 
       {step === "intake" && (
         <IntakePage
@@ -87,46 +127,12 @@ export default function App() {
       )}
 
       {step === "recommendation" && (
-        <div className="card">
-          <div className="row-between">
-            <h2 style={{ margin: 0 }}>{t.wireframe.recTitle}</h2>
-            <span className="badge badge-demo">WIREFRAME PREVIEW</span>
-          </div>
-          <WarningBanner variant="info" title={t.wireframe.recNote} />
-          <table>
-            <tbody>
-              <tr>
-                <th>Recommended Action</th>
-                <td>Computed in Day 10–11 from net return + forecast + perishability</td>
-              </tr>
-              <tr>
-                <th>Forecast Status</th>
-                <td>Will show ML accepted / baseline only / forecast unavailable (Day 7–8)</td>
-              </tr>
-              <tr>
-                <th>Perishability Risk</th>
-                <td>
-                  Maturity: {confirmedCase.maturity_stage} • Storage:{" "}
-                  {confirmedCase.storage_available ? "Declared" : "None"} (NHB rules in Day 9)
-                </td>
-              </tr>
-              <tr>
-                <th>Farmer Approval</th>
-                <td>
-                  <code>approval_required: true</code> — explicit confirmation before any enquiry
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          <div className="grid-2" style={{ marginTop: "12px" }}>
-            <button type="button" className="btn btn-ghost" onClick={() => setStep("calculation")}>
-              ← Back to Calculation
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={() => setStep("intake")}>
-              Start Over / Edit Inputs
-            </button>
-          </div>
-        </div>
+        <RecommendationPage
+          farmerCase={confirmedCase}
+          lang={lang}
+          onBackToCalculation={() => setStep("calculation")}
+          onEditInputs={() => setStep("intake")}
+        />
       )}
     </div>
   );

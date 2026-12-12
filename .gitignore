@@ -17,3 +17,8 @@ frontend/dist/
 # OS & IDE
 .DS_Store
 .ipynb_checkpoints/
+
+# ML scratch & local demo logs
+catboost_info/
+models/catboost_info/
+data/interim/demo_quote_requests.jsonl

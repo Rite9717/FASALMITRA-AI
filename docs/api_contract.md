@@ -81,9 +81,20 @@ Returns a gated D+1 (`t+1` calendar day) modal price estimate (`Section 5.7` sch
 - `forecast_status`: `"accepted"` | `"experimental"` | `"baseline_only"` | `"unavailable"`
 - Explicitly exposes `last_source_report_date`, `forecast_for_date`, `prediction_p50`, indicative `prediction_p10`/`prediction_p90`, `baseline_mae_rs_per_kg`, `model_mae_rs_per_kg`, `test_sample_count`, and wholesale price disclaimer.
 
-## Planned Endpoints (Days 9–13)
-- `POST /api/v1/forecast` (Day 7–8)
-- `POST /api/v1/perishability` (Day 9)
-- `POST /api/v1/optimise` (Day 6)
-- `POST /api/v1/recommendation` (Day 10–11)
-- `POST /api/v1/quote-requests` (Day 13 — consent-gated)
+### `POST /api/v1/perishability` *(Day 9)*
+Rule-based post-harvest perishability & Wait-1-Day spoilage assessment grounded in NHB Tomato Post-Harvest storage guidance:
+- Inputs: `commodity`, `variety`, `maturity_stage`, `harvest_date`, `sell_by_date`, `storage_available`, `storage_temp_c`, `storage_temp_verified`, `wait_days`.
+- Returns `risk_band` (`low` | `medium` | `high`), `estimated_spoilage_loss_pct` (0 for `sell_now`), `safe_to_wait`, `recommendation_guidance`, and explicit NHB storage caveat.
+
+### `POST /api/v1/recommendation` *(Days 10–11)*
+End-to-end decision engine combining nearby markets, dated price observations, D+1 forecasts, perishability risk, and net realisation optimisation:
+- Returns `recommended_option`, `alternatives`, `calculation_breakdown`, `perishability_wait_1_day`, `risks`, `unknowns` (never assumed zero), `evidence`, `approval_required: true`, and `farmer_next_action`.
+
+### Voice & Lyzr Agent Endpoints *(Day 12)*
+- `GET /api/v1/voice-advice`: Flat-query decision endpoint designed for Lyzr Voice Agent OpenAPI tool calling (`market_id`, `variety`, `grade`, `quantity_kg`, `maturity_stage`, `cash_urgency`, `storage_available`, `transport_cost_rs`, `language`).
+- `POST /api/v1/voice-webhook`: Structured voice data collection webhook returning a concise multilingual `voice_reply`.
+- `POST /api/v1/agent/chat`: In-app conversational Q&A backed by `LyzrAgentClient`, with grounded deterministic fallback when `LYZR_API_KEY` / `LYZR_AGENT_ID` are unset or unreachable.
+
+### Service Registry & Consent-Gated Quotes *(Day 13)*
+- `GET /api/v1/service-options`: Lists transport, storage, and FPO entries from `data/reference/service_registry.csv` (`synthetic_demo_only` / `demo_placeholder`), with optional `service_type` (`transport` | `storage` | `fpo`) and `area` filters.
+- `POST /api/v1/quote-requests`: Requires `farmer_consent: true` (`400` otherwise) and `contact_id` (`404` if unknown). Redacts farmer phone unless `share_farmer_phone: true`, logs an audit record locally, and always returns `status: "demo_request_not_sent"` (`"Demo request — not sent"`).

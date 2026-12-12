@@ -1,0 +1,1 @@
+/Library/Frameworks/Python.framework/Versions/3.13/bin/uvicorn backend.app.main:app --reload --port 8000

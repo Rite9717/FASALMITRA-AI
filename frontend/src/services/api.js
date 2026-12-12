@@ -124,3 +124,69 @@ export function postForecast({
     },
   });
 }
+
+export function postPerishability(payload) {
+  return requestJson("/api/v1/perishability", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function postRecommendation(payload) {
+  return requestJson("/api/v1/recommendation", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function postAgentChat(payload) {
+  return requestJson("/api/v1/agent/chat", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function fetchServiceOptions({ serviceType, area } = {}) {
+  return requestJson("/api/v1/service-options", {
+    params: { service_type: serviceType, area },
+  });
+}
+
+export function postQuoteRequest(payload) {
+  return requestJson("/api/v1/quote-requests", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function postVoiceWebhook(payload) {
+  return requestJson("/api/v1/voice-webhook", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function fetchLatestVoiceSession() {
+  return requestJson("/api/v1/voice-latest");
+}
+
+export function startLyzrVoiceSession(payload = {}) {
+  return requestJson("/api/v1/voice-livekit/start", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function endLyzrVoiceSession(roomName) {
+  return requestJson("/api/v1/voice-livekit/end", {
+    method: "POST",
+    body: { roomName },
+  });
+}
+
+export function postRipeningRisk(payload) {
+  return requestJson("/api/v1/ripening-risk", {
+    method: "POST",
+    body: payload,
+  });
+}

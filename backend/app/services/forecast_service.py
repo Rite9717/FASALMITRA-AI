@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -27,7 +28,44 @@ def _load_bundle_cached(resolved_path: str) -> dict[str, object] | None:
     path = Path(resolved_path)
     if not path.is_file():
         return None
-    return joblib.load(path)
+    try:
+        return joblib.load(path)
+    except Exception:
+        # Fallback to JSON model card metadata when an older sklearn pickle fails to load
+        # and the selected method is baseline_only (no estimator inference required).
+        card_path = path.parent / "model_card.json"
+        if not card_path.is_file():
+            return None
+        try:
+            card = json.loads(card_path.read_text(encoding="utf-8"))
+        except Exception:
+            return None
+        if str(card.get("selected_status")) != "baseline_only":
+            return None
+        selected_method = str(card.get("selected_method", "baseline_last_observation"))
+        test_metrics = card.get("test_metrics", {})
+        baseline_mae = float(
+            test_metrics.get(selected_method, {}).get("mae_rs_per_kg", 0.0)
+        )
+        model_mae = float(
+            test_metrics.get("candidate_ml", {}).get("mae_rs_per_kg", baseline_mae)
+        )
+        per_market_counts = {
+            str(item["market_id"]): int(item["test_count"])
+            for item in card.get("per_market_metrics", [])
+            if "market_id" in item and "test_count" in item
+        }
+        return {
+            "model_version": str(card.get("model_version", "baseline_only")),
+            "selected_status": "baseline_only",
+            "selected_method": selected_method,
+            "baseline_mae_rs_per_kg": baseline_mae,
+            "model_mae_rs_per_kg": model_mae,
+            "test_sample_count": int(card.get("counts", {}).get("test_count", 0)),
+            "per_market_test_counts": per_market_counts,
+            "baseline_q10_resid": -baseline_mae,
+            "baseline_q90_resid": baseline_mae,
+        }
 
 
 def clear_forecast_model_cache() -> None:

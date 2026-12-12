@@ -53,4 +53,13 @@ pytest -v
 
 # 3. Start FastAPI server
 uvicorn backend.app.main:app --reload --port 8000
+
+# 4. Start React Frontend (in a second terminal)
+npm run dev --prefix frontend
 ```
+
+## Demo & Documentation
+
+- API contract: `docs/api_contract.md`
+- Hackathon demo script & offline fallback: `docs/demo_script.md`
+- Lyzr OpenAPI voice tool setup: `docs/lyzr_voice_openapi_schema.json` & `docs/lyzr_voice_agent_setup.md`
