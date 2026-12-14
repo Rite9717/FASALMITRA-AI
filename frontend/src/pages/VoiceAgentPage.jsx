@@ -432,16 +432,11 @@ export default function VoiceAgentPage({
   };
 
   const isLiveConnected = liveCall.status === "connected";
-  const anyCaptured = Object.values(captured).some(Boolean);
   const renderSlotVal = (isCaptured, formattedValue) => {
-    if (!isCaptured && isLiveConnected) {
-      return <span className="muted">Waiting...</span>;
+    if (!isCaptured) {
+      return <span className="muted">{isLiveConnected ? "Waiting..." : "—"}</span>;
     }
-    return (
-      <strong style={isCaptured ? { color: "var(--primary-dark)" } : undefined}>
-        {formattedValue}
-      </strong>
-    );
+    return <strong style={{ color: "var(--primary-dark)" }}>{formattedValue}</strong>;
   };
 
   return (
@@ -623,15 +618,6 @@ export default function VoiceAgentPage({
                     : "Start Live Lyzr Voice Call (In App)"}
                 </button>
               )}
-              <button
-                type="button"
-                className="btn btn-secondary"
-                style={{ minHeight: "38px", padding: "8px 10px", fontSize: "0.84rem" }}
-                onClick={handleSyncLyzrCall}
-                disabled={lyzrSync.loading}
-              >
-                {lyzrSync.loading ? "Syncing..." : "Sync Latest Lyzr Call Into App"}
-              </button>
             </div>
             {lyzrSync.info && (
               <p style={{ marginTop: "6px", color: "var(--primary-dark)", fontWeight: 600 }}>
