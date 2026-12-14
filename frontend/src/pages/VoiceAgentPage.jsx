@@ -8,11 +8,35 @@ import {
   fetchLatestVoiceSession,
   startLyzrVoiceSession,
 } from "../services/api";
+import { extractLiveSlotsFromTranscript } from "../utils/voiceSlotParser";
 
 const INITIAL_CALL_PROMPT = {
-  en: "Ready for your live voice call. Click 'Start Live Lyzr Voice Call (In App)' on the right and speak naturally in English, Hindi, Kannada, Telugu, or Tamil — your live conversation will appear and scroll automatically here.",
-  hi: "लाइव वॉइस कॉल के लिए तैयार। दाईं ओर 'Start Live Lyzr Voice Call (In App)' पर क्लिक करें और अपनी भाषा में बोलें — पूरी बातचीत यहाँ लाइव दिखाई देगी।",
-  kn: "ಲೈವ್ ಧ್ವನಿ ಕರೆಗೆ ಸಿದ್ಧವಾಗಿದೆ. ಬಲಭಾಗದಲ್ಲಿರುವ 'Start Live Lyzr Voice Call (In App)' ಬಟನ್ ಕ್ಲಿಕ್ ಮಾಡಿ ಮತ್ತು ನಿಮ್ಮ ಭಾಷೆಯಲ್ಲಿ ಮಾತನಾಡಿ — ಸಂಭಾಷಣೆ ಇಲ್ಲಿ ಲೈವ್ ಆಗಿ ಕಾಣಿಸುತ್ತದೆ.",
+  en: "Ready for your live voice call. Click 'Start Live Lyzr Voice Call (In App)' on the right and speak naturally in English, Hindi, Kannada, Telugu, or Tamil — your live conversation and captured details will update automatically here.",
+  hi: "लाइव वॉइस कॉल के लिए तैयार। दाईं ओर 'Start Live Lyzr Voice Call (In App)' पर क्लिक करें और अपनी भाषा में बोलें — पूरी बातचीत और जानकारी यहाँ लाइव अपडेट होगी।",
+  kn: "ಲೈವ್ ಧ್ವನಿ ಕರೆಗೆ ಸಿದ್ಧವಾಗಿದೆ. ಬಲಭಾಗದಲ್ಲಿರುವ 'Start Live Lyzr Voice Call (In App)' ಬಟನ್ ಕ್ಲಿಕ್ ಮಾಡಿ ಮತ್ತು ನಿಮ್ಮ ಭಾಷೆಯಲ್ಲಿ ಮಾತನಾಡಿ — ಸಂಭಾಷಣೆ ಮತ್ತು ವಿವರಗಳು ಇಲ್ಲಿ ಲೈವ್ ಆಗಿ ನವೀಕರಣಗೊಳ್ಳುತ್ತವೆ.",
+};
+
+const DEFAULT_SLOTS = {
+  market_id: "KOLAR_APMC",
+  variety: "Tomato",
+  grade: "Local",
+  quantity_kg: 2000,
+  maturity_stage: "firm_ripe",
+  cash_urgency: "tomorrow",
+  storage_available: false,
+  transport_cost_rs: null,
+};
+
+const EMPTY_CAPTURED = {
+  language: false,
+  market_id: false,
+  variety: false,
+  grade: false,
+  quantity_kg: false,
+  maturity_stage: false,
+  cash_urgency: false,
+  storage_available: false,
+  transport_cost_rs: false,
 };
 
 const MARKET_DISPLAY_MAP = {
@@ -20,6 +44,11 @@ const MARKET_DISPLAY_MAP = {
   BANGARPET_APMC: "Bangarpet APMC",
   SRINIVASAPUR_APMC: "Srinivasapur APMC",
   MULBAGAL_APMC: "Mulbagal APMC",
+  MALUR_APMC: "Malur APMC",
+  CHINTAMANI_APMC: "Chintamani APMC",
+  CHICKKABALLAPURA_APMC: "Chickkaballapura APMC",
+  GOWRIBIDANOOR_APMC: "Gowribidanoor APMC",
+  BHAGEPALLI_APMC: "Bhagepalli APMC",
 };
 
 function buildFarmerCaseFromSlots(slots) {
@@ -71,16 +100,10 @@ export default function VoiceAgentPage({
 }) {
   const v = t.voice;
 
-  const [slots, setSlots] = useState({
-    market_id: "KOLAR_APMC",
-    variety: "Tomato",
-    grade: "Local",
-    quantity_kg: 2000,
-    maturity_stage: "firm_ripe",
-    cash_urgency: "tomorrow",
-    storage_available: false,
-    transport_cost_rs: null,
-  });
+  const [slots, setSlots] = useState({ ...DEFAULT_SLOTS });
+  const [captured, setCaptured] = useState({ ...EMPTY_CAPTURED });
+  const [callLang, setCallLang] = useState(lang);
+  const [backendSynced, setBackendSynced] = useState(false);
   const [messages, setMessages] = useState(() => [
     {
       role: "agent",
@@ -94,6 +117,8 @@ export default function VoiceAgentPage({
   const roomRef = useRef(null);
   const audioContainerRef = useRef(null);
   const transcriptRef = useRef(null);
+  const baselineCapturedAtRef = useRef(null);
+  const backendSyncedRef = useRef(false);
 
   // Auto-scroll live call chat window smoothly as speech transcripts arrive.
   useEffect(() => {
@@ -102,6 +127,97 @@ export default function VoiceAgentPage({
       el.scrollTop = el.scrollHeight;
     }
   }, [messages, syncedAdvice]);
+
+  // Live-extract slots directly from ongoing speech transcripts so the right panel updates in real time.
+  useEffect(() => {
+    if (backendSynced) return;
+    if (liveCall.status !== "connected" && messages.length <= 1) return;
+    const { slots: nextSlots, captured: nextCaptured, detectedLang } =
+      extractLiveSlotsFromTranscript(messages, DEFAULT_SLOTS, lang);
+    setSlots(nextSlots);
+    setCaptured(nextCaptured);
+    if (nextCaptured.language) {
+      setCallLang(detectedLang);
+    }
+    if (Object.values(nextCaptured).some(Boolean)) {
+      onVoiceCompleted(buildFarmerCaseFromSlots(nextSlots));
+    }
+  }, [messages, liveCall.status, backendSynced, lang]);
+
+  const applyBackendSession = (session, { announceInChat = true } = {}) => {
+    if (!session?.parsed_request) return;
+    const p = session.parsed_request;
+    const syncedSlots = {
+      market_id: p.market_id || "KOLAR_APMC",
+      variety: p.variety || "Tomato",
+      grade: p.grade || "Local",
+      quantity_kg: Number(p.quantity_kg || 2000),
+      maturity_stage: p.maturity_stage || "firm_ripe",
+      cash_urgency: p.cash_urgency || "tomorrow",
+      storage_available: Boolean(p.storage_available),
+      transport_cost_rs:
+        p.transport_cost_rs !== null && p.transport_cost_rs !== undefined
+          ? Number(p.transport_cost_rs)
+          : null,
+    };
+    setSlots(syncedSlots);
+    setCaptured({
+      language: true,
+      market_id: true,
+      variety: true,
+      grade: true,
+      quantity_kg: true,
+      maturity_stage: true,
+      cash_urgency: true,
+      storage_available: true,
+      transport_cost_rs: true,
+    });
+    if (p.language) setCallLang(p.language);
+    backendSyncedRef.current = true;
+    setBackendSynced(true);
+    baselineCapturedAtRef.current = session.captured_at || baselineCapturedAtRef.current;
+
+    const builtCase = buildFarmerCaseFromSlots(syncedSlots);
+    onVoiceCompleted(builtCase);
+    setSyncedAdvice({
+      recommended_market: session.recommended_market,
+      wait_1_day_risk: session.wait_1_day_risk,
+      summary: session.recommendation_summary,
+    });
+    if (announceInChat && session.recommendation_summary) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "agent",
+          text: `Synced recommendation (${session.captured_at}): ${session.recommendation_summary}`,
+        },
+      ]);
+    }
+    setLyzrSync({
+      loading: false,
+      info: `Synced ${syncedSlots.quantity_kg} kg @ ${session.recommended_market || syncedSlots.market_id}!`,
+    });
+  };
+
+  // Poll /api/v1/voice-latest while live call is connected so backend tool calls reflect immediately.
+  useEffect(() => {
+    if (liveCall.status !== "connected") return undefined;
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetchLatestVoiceSession();
+        if (
+          res?.has_session &&
+          res.session?.captured_at &&
+          res.session.captured_at !== baselineCapturedAtRef.current
+        ) {
+          applyBackendSession(res.session, { announceInChat: false });
+        }
+      } catch {
+        // Ignore transient poll errors during call
+      }
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [liveCall.status]);
 
   const upsertStreamMessage = ({ segmentId, role, text, isFinal }) => {
     const cleaned = (text || "").trim();
@@ -147,7 +263,22 @@ export default function VoiceAgentPage({
   const startLiveLyzrCall = async () => {
     if (liveCall.status === "connecting" || liveCall.status === "connected") return;
     setLiveCall({ status: "connecting", roomName: null, error: null });
+    backendSyncedRef.current = false;
+    setBackendSynced(false);
+    setSyncedAdvice(null);
+    setSlots({ ...DEFAULT_SLOTS });
+    setCaptured({ ...EMPTY_CAPTURED });
+    setCallLang(lang);
+    setLyzrSync({ loading: false, info: null });
+
     try {
+      try {
+        const existing = await fetchLatestVoiceSession();
+        baselineCapturedAtRef.current = existing?.session?.captured_at || null;
+      } catch {
+        baselineCapturedAtRef.current = null;
+      }
+
       const session = await startLyzrVoiceSession({
         userIdentity: `farmer_${lang}_${Date.now()}`,
       });
@@ -231,7 +362,7 @@ export default function VoiceAgentPage({
       setMessages([
         {
           role: "agent",
-          text: "Connected live to FasalMitra Lyzr Voice Agent. Speak directly into your mic — this transcript moves automatically with your call.",
+          text: "Connected live to FasalMitra Lyzr Voice Agent. Speak directly into your mic — both the chat and captured lot details update live.",
         },
       ]);
     } catch (err) {
@@ -258,43 +389,11 @@ export default function VoiceAgentPage({
       if (!res?.has_session || !res?.session?.parsed_request) {
         setLyzrSync({
           loading: false,
-          info: "No live Lyzr call captured yet. Finish a call (with ngrok running), then click Sync.",
+          info: "No backend tool call captured yet. Wait until the agent gives the market advice, or continue using the live-captured details above.",
         });
         return;
       }
-      const p = res.session.parsed_request;
-      const syncedSlots = {
-        market_id: p.market_id || "KOLAR_APMC",
-        variety: p.variety || "Tomato",
-        grade: p.grade || "Local",
-        quantity_kg: Number(p.quantity_kg || 2000),
-        maturity_stage: p.maturity_stage || "firm_ripe",
-        cash_urgency: p.cash_urgency || "tomorrow",
-        storage_available: Boolean(p.storage_available),
-        transport_cost_rs:
-          p.transport_cost_rs !== null && p.transport_cost_rs !== undefined
-            ? Number(p.transport_cost_rs)
-            : null,
-      };
-      setSlots(syncedSlots);
-      const builtCase = buildFarmerCaseFromSlots(syncedSlots);
-      onVoiceCompleted(builtCase);
-      setSyncedAdvice({
-        recommended_market: res.session.recommended_market,
-        wait_1_day_risk: res.session.wait_1_day_risk,
-        summary: res.session.recommendation_summary,
-      });
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "agent",
-          text: `Synced from Lyzr Voice (${res.session.captured_at}): ${res.session.recommendation_summary}`,
-        },
-      ]);
-      setLyzrSync({
-        loading: false,
-        info: `Synced ${syncedSlots.quantity_kg} kg @ ${res.session.recommended_market || syncedSlots.market_id}!`,
-      });
+      applyBackendSession(res.session, { announceInChat: true });
     } catch (err) {
       setLyzrSync({
         loading: false,
@@ -307,6 +406,7 @@ export default function VoiceAgentPage({
     if (liveCall.status === "connected" || liveCall.status === "connecting") {
       return;
     }
+    setCallLang(lang);
     setMessages([{ role: "agent", text: INITIAL_CALL_PROMPT[lang] || INITIAL_CALL_PROMPT.en }]);
   }, [lang]);
 
@@ -321,12 +421,28 @@ export default function VoiceAgentPage({
   }, []);
 
   const handleRestart = () => {
+    backendSyncedRef.current = false;
+    setBackendSynced(false);
     setSyncedAdvice(null);
+    setSlots({ ...DEFAULT_SLOTS });
+    setCaptured({ ...EMPTY_CAPTURED });
+    setCallLang(lang);
     setLyzrSync({ loading: false, info: null });
     setMessages([{ role: "agent", text: INITIAL_CALL_PROMPT[lang] || INITIAL_CALL_PROMPT.en }]);
   };
 
   const isLiveConnected = liveCall.status === "connected";
+  const anyCaptured = Object.values(captured).some(Boolean);
+  const renderSlotVal = (isCaptured, formattedValue) => {
+    if (!isCaptured && isLiveConnected) {
+      return <span className="muted">Waiting...</span>;
+    }
+    return (
+      <strong style={isCaptured ? { color: "var(--primary-dark)" } : undefined}>
+        {formattedValue}
+      </strong>
+    );
+  };
 
   return (
     <div className="card voice-card">
@@ -343,7 +459,7 @@ export default function VoiceAgentPage({
               <span>{v.heading}</span>
             </h2>
             <p className="field-help" style={{ marginTop: "2px" }}>
-              Speak directly with our multilingual Lyzr Voice Assistant — your live transcript updates below and syncs into Steps 1–4.
+              Speak directly with our multilingual Lyzr Voice Assistant — your live transcript and collected lot details update in real time.
             </p>
           </div>
           <button type="button" className="btn btn-ghost" onClick={handleRestart}>
@@ -375,7 +491,7 @@ export default function VoiceAgentPage({
           {isLiveConnected && (
             <div className="banner banner-info" style={{ marginTop: "4px", marginBottom: "0" }}>
               <span className="status-dot status-dot-live" />
-              Live Lyzr Voice Call active — speak freely; captions scroll automatically above. Click{" "}
+              Live Lyzr Voice Call active — speak freely; captions &amp; lot details update automatically. Click{" "}
               <strong>End Live Call &amp; Sync Advice</strong> on the right when done.
             </div>
           )}
@@ -386,15 +502,17 @@ export default function VoiceAgentPage({
             </div>
           )}
 
-          {syncedAdvice && (
+          {(syncedAdvice || anyCaptured) && (
             <div className="voice-result-actions">
-              <div className="banner banner-info">
-                <strong>{v.adviceReadyTitle}:</strong>{" "}
-                {syncedAdvice.recommended_market || MARKET_DISPLAY_MAP[slots.market_id]}
-                {syncedAdvice.wait_1_day_risk
-                  ? ` • Wait-1-Day Risk: ${syncedAdvice.wait_1_day_risk.toUpperCase()}`
-                  : ""}
-              </div>
+              {syncedAdvice && (
+                <div className="banner banner-info">
+                  <strong>{v.adviceReadyTitle}:</strong>{" "}
+                  {syncedAdvice.recommended_market || MARKET_DISPLAY_MAP[slots.market_id]}
+                  {syncedAdvice.wait_1_day_risk
+                    ? ` • Wait-1-Day Risk: ${syncedAdvice.wait_1_day_risk.toUpperCase()}`
+                    : ""}
+                </div>
+              )}
               <div className="grid-2">
                 <button type="button" className="btn btn-primary" onClick={onGoMarkets}>
                   {v.goMarketsBtn}
@@ -416,22 +534,47 @@ export default function VoiceAgentPage({
         </div>
 
         <aside className="voice-slots-pane">
-          <strong>{v.collectingLabel}</strong>
+          <div className="row-between">
+            <strong>{v.collectingLabel}</strong>
+            {isLiveConnected && <span className="badge badge-recent">LIVE</span>}
+          </div>
           <ul className="slot-list">
-            <li><span>Language</span><strong>{lang.toUpperCase()}</strong></li>
-            <li><span>Mandi</span><strong>{MARKET_DISPLAY_MAP[slots.market_id] || slots.market_id}</strong></li>
-            <li><span>Variety / Grade</span><strong>{slots.variety} ({slots.grade})</strong></li>
-            <li><span>Quantity</span><strong>{slots.quantity_kg} kg</strong></li>
-            <li><span>Maturity</span><strong>{slots.maturity_stage.replace("_", " ")}</strong></li>
-            <li><span>Cash Urgency</span><strong>{slots.cash_urgency}</strong></li>
-            <li><span>Storage</span><strong>{slots.storage_available ? "Available" : "None"}</strong></li>
+            <li>
+              <span>Language</span>
+              {renderSlotVal(captured.language, callLang.toUpperCase())}
+            </li>
+            <li>
+              <span>Mandi</span>
+              {renderSlotVal(captured.market_id, MARKET_DISPLAY_MAP[slots.market_id] || slots.market_id)}
+            </li>
+            <li>
+              <span>Variety / Grade</span>
+              {renderSlotVal(captured.variety || captured.grade, `${slots.variety} (${slots.grade})`)}
+            </li>
+            <li>
+              <span>Quantity</span>
+              {renderSlotVal(captured.quantity_kg, `${slots.quantity_kg} kg`)}
+            </li>
+            <li>
+              <span>Maturity</span>
+              {renderSlotVal(captured.maturity_stage, slots.maturity_stage.replace("_", " "))}
+            </li>
+            <li>
+              <span>Cash Urgency</span>
+              {renderSlotVal(captured.cash_urgency, slots.cash_urgency)}
+            </li>
+            <li>
+              <span>Storage</span>
+              {renderSlotVal(captured.storage_available, slots.storage_available ? "Available" : "None")}
+            </li>
             <li>
               <span>Transport</span>
-              <strong>
-                {slots.transport_cost_rs !== null && slots.transport_cost_rs !== undefined
+              {renderSlotVal(
+                captured.transport_cost_rs,
+                slots.transport_cost_rs !== null && slots.transport_cost_rs !== undefined
                   ? `₹${slots.transport_cost_rs}`
-                  : "Unknown"}
-              </strong>
+                  : "Unknown"
+              )}
             </li>
           </ul>
 
