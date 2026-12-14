@@ -1,4 +1,10 @@
 import React, { useEffect, useState } from "react";
+import {
+  BookmarkIcon,
+  ChatBubbleIcon,
+  CloudSunIcon,
+  TruckIcon,
+} from "../components/Icons";
 import WarningBanner from "../components/WarningBanner";
 import {
   fetchServiceOptions,
@@ -6,6 +12,7 @@ import {
   postQuoteRequest,
   postRecommendation,
   postRipeningRisk,
+  saveDecision,
 } from "../services/api";
 
 function buildRecommendationPayload(farmerCase, lang) {
@@ -74,6 +81,9 @@ export default function RecommendationPage({
   lang = "en",
   onBackToCalculation,
   onEditInputs,
+  onRecommendationLoaded,
+  onOpenChat,
+  onOpenSaved,
 }) {
   const [state, setState] = useState({ loading: true, error: null, data: null });
   const [showEvidence, setShowEvidence] = useState(false);
@@ -96,6 +106,8 @@ export default function RecommendationPage({
   const [waitDays, setWaitDays] = useState(1);
   const [handlingCond, setHandlingCond] = useState("normal");
   const [ripenState, setRipenState] = useState({ loading: false, error: null, data: null });
+  const [decisionNote, setDecisionNote] = useState("");
+  const [saveState, setSaveState] = useState({ loading: false, error: null, saved: null });
 
   const loadRipeningCheck = async (targetWaitDays, targetHandling) => {
     setRipenState((prev) => ({ ...prev, loading: true, error: null }));
@@ -157,15 +169,49 @@ export default function RecommendationPage({
   const loadRecommendation = async () => {
     setState({ loading: true, error: null, data: null });
     setFarmerApproved(false);
+    setSaveState({ loading: false, error: null, saved: null });
     try {
       const payload = buildRecommendationPayload(farmerCase, lang);
       const data = await postRecommendation(payload);
       setState({ loading: false, error: null, data });
+      onRecommendationLoaded?.(data);
     } catch (err) {
       setState({
         loading: false,
         error: err.message || "Failed to generate recommendation.",
         data: null,
+      });
+    }
+  };
+
+  const handleFinishAndSave = async () => {
+    if (!state.data || !farmerApproved || saveState.loading) return;
+    setSaveState({ loading: true, error: null, saved: null });
+    try {
+      const bestOpt = state.data.recommended_option;
+      const savedRes = await saveDecision({
+        request_id: state.data.request_id,
+        commodity: farmerCase?.commodity || "Tomato",
+        variety: farmerCase?.variety || "Tomato",
+        grade: farmerCase?.grade || "Local",
+        quantity_kg: Number(farmerCase?.quantity_kg || 2000),
+        recommended_market: bestOpt?.display_name || farmerCase?.target_market_id || "Kolar APMC",
+        recommended_action: bestOpt?.action || "sell_now",
+        price_report_date: bestOpt?.price_report_date || null,
+        modal_price_rs_per_kg: bestOpt?.breakdown?.expected_price_rs_per_kg ?? null,
+        net_realisation_rs: bestOpt?.breakdown?.net_realisation_rs ?? null,
+        wait_risk_band: state.data.perishability_wait_1_day?.risk_band || null,
+        ripening_verdict: ripenState.data?.verdict || null,
+        unknowns: state.data.unknowns || [],
+        summary: state.data.summary,
+        farmer_note: decisionNote.trim() || null,
+      });
+      setSaveState({ loading: false, error: null, saved: savedRes.decision });
+    } catch (err) {
+      setSaveState({
+        loading: false,
+        error: err.message || "Could not save decision.",
+        saved: null,
       });
     }
   };
@@ -362,10 +408,11 @@ export default function RecommendationPage({
           </div>
 
           {ripenState.data && (
-            <div className="market-card" style={{ marginTop: "12px", background: "#fffaf2" }}>
+            <div className="market-card" style={{ marginTop: "12px", background: "var(--surface-alt)" }}>
               <div className="row-between" style={{ gap: "8px", flexWrap: "wrap" }}>
-                <strong>
-                  🤖 ML Ripening & Live Weather Predictor ({ripenState.data.model_version})
+                <strong className="inline-icon-heading">
+                  <CloudSunIcon size={16} />
+                  <span>ML Ripening &amp; Live Weather Predictor ({ripenState.data.model_version})</span>
                 </strong>
                 <span className={riskBadgeClass(ripenState.data.risk_band)}>
                   {ripenState.data.verdict.replace(/_/g, " ")} •{" "}
@@ -441,34 +488,36 @@ export default function RecommendationPage({
           {rec.alternatives?.length > 0 && (
             <div style={{ marginTop: "14px" }}>
               <h3 style={{ marginBottom: "6px", fontSize: "1rem" }}>All Ranked Options</h3>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Market</th>
-                    <th>Action</th>
-                    <th>Net Return</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[...(best ? [best] : []), ...rec.alternatives].map((opt) => (
-                    <tr key={opt.option_id}>
-                      <td>{opt.display_name}</td>
-                      <td>{opt.action === "sell_now" ? "Sell Now" : "Wait 1 Day"}</td>
-                      <td>
-                        {opt.breakdown
-                          ? `₹${opt.breakdown.net_realisation_rs.toLocaleString("en-IN")} (₹${opt.breakdown.net_realisation_per_kg.toFixed(2)}/kg)`
-                          : "—"}
-                      </td>
-                      <td>
-                        {opt.feasible
-                          ? "Feasible"
-                          : opt.infeasible_reasons?.join("; ") || "Infeasible"}
-                      </td>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Market</th>
+                      <th>Action</th>
+                      <th>Net Return</th>
+                      <th>Status</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {[...(best ? [best] : []), ...rec.alternatives].map((opt) => (
+                      <tr key={opt.option_id}>
+                        <td>{opt.display_name}</td>
+                        <td>{opt.action === "sell_now" ? "Sell Now" : "Wait 1 Day"}</td>
+                        <td>
+                          {opt.breakdown
+                            ? `₹${opt.breakdown.net_realisation_rs.toLocaleString("en-IN")} (₹${opt.breakdown.net_realisation_per_kg.toFixed(2)}/kg)`
+                            : "—"}
+                        </td>
+                        <td className="wrap-cell">
+                          {opt.feasible
+                            ? "Feasible"
+                            : opt.infeasible_reasons?.join("; ") || "Infeasible"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
 
@@ -521,11 +570,27 @@ export default function RecommendationPage({
             )}
           </div>
 
-          <div className="market-card" style={{ marginTop: "12px" }}>
-            <strong>Ask FasalMitra AI (Lyzr Agent)</strong>
-            <form onSubmit={handleAskAgent} style={{ display: "flex", gap: "8px", marginTop: "8px" }}>
+          <div className="market-card" style={{ marginTop: "12px", cursor: "default" }}>
+            <div className="row-between" style={{ marginBottom: "8px" }}>
+              <strong className="inline-icon-heading">
+                <ChatBubbleIcon size={16} />
+                <span>Ask FasalMitra AI (Quick Question)</span>
+              </strong>
+              {onOpenChat && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ minHeight: "34px", padding: "4px 12px", fontSize: "0.84rem" }}
+                  onClick={onOpenChat}
+                >
+                  Open Full Chat Screen →
+                </button>
+              )}
+            </div>
+            <form onSubmit={handleAskAgent} style={{ display: "flex", gap: "8px" }}>
               <input
                 type="text"
+                className="input"
                 value={agentQuestion}
                 onChange={(e) => setAgentQuestion(e.target.value)}
                 placeholder="Ask why this market is better, or ask in Kannada/Hindi..."
@@ -540,7 +605,7 @@ export default function RecommendationPage({
               </button>
             </form>
             {agentChat.reply && (
-              <div style={{ marginTop: "8px", fontSize: "0.9rem" }}>
+              <div style={{ marginTop: "10px", fontSize: "0.9rem" }}>
                 <strong>Reply ({agentChat.source}):</strong> {agentChat.reply}
               </div>
             )}
@@ -548,7 +613,10 @@ export default function RecommendationPage({
 
           <div className="market-card" style={{ marginTop: "12px" }}>
             <div className="row-between" style={{ gap: "8px", flexWrap: "wrap" }}>
-              <strong>Transport, Cold Storage & FPO Directory (Demo)</strong>
+              <strong className="inline-icon-heading">
+                <TruckIcon size={16} />
+                <span>Transport, Cold Storage &amp; FPO Directory (Demo)</span>
+              </strong>
               <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
                 {[
                   ["all", "All"],
@@ -725,8 +793,11 @@ export default function RecommendationPage({
             )}
           </div>
 
-          <div className="market-card" style={{ marginTop: "12px" }}>
-            <strong>Farmer Confirmation ({`approval_required: ${String(rec.approval_required)}`})</strong>
+          <div className="market-card" style={{ marginTop: "12px", cursor: "default" }}>
+            <strong className="inline-icon-heading">
+              <BookmarkIcon size={16} />
+              <span>Finish &amp; Save Decision ({`approval_required: ${String(rec.approval_required)}`})</span>
+            </strong>
             <p style={{ fontSize: "0.88rem", margin: "6px 0" }}>{rec.farmer_next_action}</p>
             <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.9rem" }}>
               <input
@@ -734,12 +805,57 @@ export default function RecommendationPage({
                 checked={farmerApproved}
                 onChange={(e) => setFarmerApproved(e.target.checked)}
               />
-              I have reviewed the prices, deductions, and unknowns, and want to proceed.
+              I have reviewed the prices, deductions, and unknowns, and want to finalize.
             </label>
-            {farmerApproved && (
-              <p style={{ color: "var(--primary)", fontSize: "0.86rem", margin: "8px 0 0" }}>
-                Approved by farmer for next action (local preview only — no external enquiry sent automatically).
-              </p>
+
+            <div style={{ marginTop: "10px", display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+              <input
+                type="text"
+                className="input"
+                value={decisionNote}
+                onChange={(e) => setDecisionNote(e.target.value)}
+                placeholder="Optional note (e.g., morning truck confirmed for Bangarpet)..."
+                style={{ flex: 1, minWidth: "220px" }}
+              />
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!farmerApproved || saveState.loading || Boolean(saveState.saved)}
+                onClick={handleFinishAndSave}
+              >
+                {saveState.loading
+                  ? "Saving..."
+                  : saveState.saved
+                    ? `Saved (${saveState.saved.decision_id})`
+                    : "Finish & Save Decision"}
+              </button>
+            </div>
+
+            {saveState.error && (
+              <div style={{ marginTop: "8px" }}>
+                <WarningBanner variant="danger" title={saveState.error} />
+              </div>
+            )}
+
+            {saveState.saved && (
+              <div className="banner banner-info" style={{ marginTop: "10px", marginBottom: 0 }}>
+                <div className="row-between">
+                  <span>
+                    Saved decision <strong>{saveState.saved.decision_id}</strong> at{" "}
+                    {saveState.saved.saved_at}.
+                  </span>
+                  {onOpenSaved && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ minHeight: "34px", padding: "4px 12px", fontSize: "0.84rem" }}
+                      onClick={onOpenSaved}
+                    >
+                      View Saved Decisions →
+                    </button>
+                  )}
+                </div>
+              </div>
             )}
           </div>
         </>

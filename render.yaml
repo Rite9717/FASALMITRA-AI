@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: fasalmitra-ai
+    runtime: docker
+    plan: free
+    region: singapore
+    autoDeploy: true
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: APP_TIMEZONE
+        value: Asia/Kolkata
+      - key: AUTO_PRICE_SYNC_ON_STARTUP
+        value: "true"
+      - key: FRESHNESS_RECENT_MAX_DAYS
+        value: "2"
+      - key: FRESHNESS_STALE_AFTER_DAYS
+        value: "7"
+      - key: DECISIONS_STORE_PATH
+        value: /tmp/saved_decisions.json
+      - key: LYZR_API_URL
+        value: https://agent-prod.studio.lyzr.ai/v3/inference/chat/
+      - key: LYZR_API_KEY
+        sync: false
+      - key: LYZR_AGENT_ID
+        sync: false
+      - key: LYZR_VOICE_AGENT_ID
+        value: 6b1c0e18493709a478c8910f
+      - key: DATA_GOV_API_KEY
+        sync: false

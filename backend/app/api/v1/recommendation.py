@@ -12,6 +12,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from backend.app.core.config import Settings, get_settings
 from backend.app.repositories.market_repository import get_market_prices_df
+from backend.app.services.decision_store import list_saved_decisions, save_farmer_decision
 from backend.app.schemas.recommendation import (
     AgentChatRequest,
     AgentChatResponse,
@@ -145,10 +146,27 @@ def get_voice_advice(
         (opt for opt in all_opts if opt.market_id == canon_market and opt.action == "sell_now"),
         None,
     )
+    options_compared = [
+        {
+            "rank": opt.rank,
+            "market_id": opt.market_id,
+            "display_name": opt.display_name,
+            "action": opt.action,
+            "feasible": opt.feasible,
+            "price_report_date": str(opt.price_report_date) if opt.price_report_date else None,
+            "modal_price_rs_per_kg": opt.breakdown.expected_price_rs_per_kg if opt.breakdown else None,
+            "net_realisation_rs": opt.breakdown.net_realisation_rs if opt.breakdown else None,
+            "net_realisation_per_kg": opt.breakdown.net_realisation_per_kg if opt.breakdown else None,
+            "infeasible_reasons": opt.infeasible_reasons,
+            "warnings": opt.warnings,
+        }
+        for opt in all_opts[:5]
+    ]
     return {
         "summary": rec.summary,
         "recommended_market": best.display_name if best else None,
         "recommended_action": best.action if best else None,
+        "options_compared": options_compared,
         "report_date": str(best.price_report_date) if best and best.price_report_date else None,
         "modal_price_rs_per_kg": bd.expected_price_rs_per_kg if bd else None,
         "gross_value_rs": bd.gross_value_rs if bd else None,
@@ -285,3 +303,17 @@ def end_lyzr_voice_livekit_session(
             return {"ended": resp.status_code < 400, "roomName": room_name, "status_code": resp.status_code}
     except Exception:
         return {"ended": False, "roomName": room_name}
+
+
+@router.get("/decisions")
+def get_saved_decisions(limit: int = 50) -> dict[str, Any]:
+    """Return finalized farmer decisions saved from Step 4."""
+    items = list_saved_decisions(limit=limit)
+    return {"count": len(items), "decisions": items}
+
+
+@router.post("/decisions")
+def create_saved_decision(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """Persist a farmer-approved decision record so it can be viewed later."""
+    saved = save_farmer_decision(payload)
+    return {"saved": True, "decision": saved}

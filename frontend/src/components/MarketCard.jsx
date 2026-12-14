@@ -1,4 +1,5 @@
 import React from "react";
+import { CalendarIcon } from "./Icons";
 
 function freshnessBadgeClass(status) {
   if (status === "recent") return "badge badge-recent";
@@ -54,6 +55,7 @@ export default function MarketCard({
 
       <div className="price-sub" style={{ marginTop: "8px" }}>
         <div>
+          <CalendarIcon size={13} />{" "}
           <strong>{t.markets.latestReportDate}:</strong>{" "}
           {market.freshness?.display_label || market.latest_report_date}
         </div>

@@ -1,102 +1,19 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Room, RoomEvent, Track } from "livekit-client";
+import { MicIcon, RefreshIcon } from "../components/Icons";
 import WarningBanner from "../components/WarningBanner";
 import { CANDIDATE_MARKETS, SAMPLE_FARMER_CASE } from "../data/sampleFarmerCase";
 import {
   endLyzrVoiceSession,
   fetchLatestVoiceSession,
-  postVoiceWebhook,
   startLyzrVoiceSession,
 } from "../services/api";
 
-const DEFAULT_LYZR_VOICE_URL =
-  import.meta.env.VITE_LYZR_VOICE_URL ||
-  "https://studio.lyzr.ai/voice-new-create/6b1c0e18493709a478c8910f?tab=playground";
-
-const VOICE_QUESTIONS = [
-  {
-    key: "market_id",
-    prompts: {
-      en: "Namaskara! Which mandi near Kolar are you planning to sell at today?",
-      hi: "नमस्ते! आज आप कोलार के पास किस मंडी में अपने टमाटर बेचने की सोच रहे हैं?",
-      kn: "ನಮಸ್ಕಾರ! ಇಂದು ನೀವು ಕೋಲಾರ ಸಮೀಪದ ಯಾವ ಮಂಡಿಯಲ್ಲಿ ಟೊಮೆಟೊ ಮಾರಲು ಬಯಸುತ್ತೀರಿ?",
-    },
-    chips: [
-      { label: "Kolar APMC", value: "Kolar" },
-      { label: "Bangarpet APMC", value: "Bangarpet" },
-      { label: "Srinivasapur APMC", value: "Srinivasapur" },
-      { label: "Mulbagal APMC", value: "Mulbagal" },
-    ],
-  },
-  {
-    key: "variety_grade",
-    prompts: {
-      en: "Are your tomatoes Local or Hybrid, and what is the grade?",
-      hi: "आपके टमाटर देसी/लोकल हैं या हाइब्रिड, और इनकी क्वालिटी या साइज़ कैसी है — छोटा, मीडियम, या बड़ा?",
-      kn: "ನಿಮ್ಮ ಟೊಮೆಟೊ ಲೋಕಲ್ ಅಥವಾ ಹೈಬ್ರಿಡ್, ಮತ್ತು ಗ್ರೇಡ್ ಯಾವುದು?",
-    },
-    chips: [
-      { label: "Local (Tomato)", value: "Local" },
-      { label: "Hybrid (FAQ)", value: "Hybrid FAQ" },
-      { label: "Tomato (FAQ)", value: "Tomato FAQ" },
-    ],
-  },
-  {
-    key: "quantity_kg",
-    prompts: {
-      en: "Roughly how many kg or crates do you have ready to sell?",
-      hi: "आपके पास बेचने के लिए लगभग कितने किलो, क्विंटल या क्रेट टमाटर हैं?",
-      kn: "ಮಾರಾಟಕ್ಕೆ ಸುಮಾರು ಎಷ್ಟು ಕೆ.ಜಿ ಅಥವಾ ಕ್ವಿಂಟಾಲ್ ಟೊಮೆಟೊ ಇದೆ?",
-    },
-    chips: [
-      { label: "500 kg (20 crates)", value: "500 kg" },
-      { label: "1000 kg (10 qtl)", value: "1000 kg" },
-      { label: "2000 kg (20 qtl)", value: "2000 kg" },
-      { label: "3000 kg (30 qtl)", value: "3000 kg" },
-    ],
-  },
-  {
-    key: "maturity_stage",
-    prompts: {
-      en: "How ripe are the tomatoes right now — mature green, turning, firm ripe, or overripe?",
-      hi: "आपके टमाटर की स्थिति अभी कैसी है — क्या वे अभी कच्चे/हरे हैं, हल्के लाल हो रहे हैं, पक्के और सख्त हैं, या ज़्यादा नरम हो गए हैं?",
-      kn: "ಟೊಮೆಟೊ ಎಷ್ಟು ಹಣ್ಣಾಗಿದೆ — ಹಸಿರು-ಪಕ್ವ, ತಿಳಿ ಕೆಂಪು, ಗಟ್ಟಿ ಹಣ್ಣು, ಅಥವಾ ಹೆಚ್ಚು ಹಣ್ಣಾಗಿದೆ?",
-    },
-    chips: [
-      { label: "Mature-Green", value: "mature_green" },
-      { label: "Turning", value: "turning" },
-      { label: "Firm-Ripe", value: "firm_ripe" },
-      { label: "Overripe", value: "overripe" },
-    ],
-  },
-  {
-    key: "urgency_storage",
-    prompts: {
-      en: "Do you need cash today or can you wait till tomorrow, and do you have cool storage?",
-      hi: "क्या आपको आज ही बेचना है या कल-परसों तक रुक सकते हैं, और क्या आपके पास ठंडी या छाँव वाली जगह है?",
-      kn: "ನಿಮಗೆ ಇಂದೇ ಹಣ ಬೇಕೇ ಅಥವಾ ನಾಳೆ ತನಕ ಕಾಯಬಹುದೇ, ಮತ್ತು ತಂಪಾದ ಸಂಗ್ರಹಣೆ ಇದೆಯೇ?",
-    },
-    chips: [
-      { label: "Sell Today • No Storage", value: "today no storage" },
-      { label: "Tomorrow • No Storage", value: "tomorrow no storage" },
-      { label: "Flexible • Have Cool Storage", value: "flexible storage yes" },
-    ],
-  },
-  {
-    key: "transport_cost_rs",
-    prompts: {
-      en: "What is your estimated transport cost to the mandi (₹), or say unknown?",
-      hi: "मंडी ले जाने में गाड़ी/किराया का खर्च लगभग कितना आ जाएगा (₹), या अगर अभी नहीं पता तो 'नहीं पता' बता दें?",
-      kn: "ಮಂಡಿಗೆ ಸಾಗಣೆ ವೆಚ್ಚ ಸುಮಾರು ಎಷ್ಟು (₹), ಅಥವಾ ತಿಳಿದಿಲ್ಲ ಎಂದು ಹೇಳಿ?",
-    },
-    chips: [
-      { label: "₹250", value: "250" },
-      { label: "₹650", value: "650" },
-      { label: "₹1000", value: "1000" },
-      { label: "Unknown", value: "unknown" },
-    ],
-  },
-];
+const INITIAL_CALL_PROMPT = {
+  en: "Ready for your live voice call. Click 'Start Live Lyzr Voice Call (In App)' on the right and speak naturally in English, Hindi, Kannada, Telugu, or Tamil — your live conversation will appear and scroll automatically here.",
+  hi: "लाइव वॉइस कॉल के लिए तैयार। दाईं ओर 'Start Live Lyzr Voice Call (In App)' पर क्लिक करें और अपनी भाषा में बोलें — पूरी बातचीत यहाँ लाइव दिखाई देगी।",
+  kn: "ಲೈವ್ ಧ್ವನಿ ಕರೆಗೆ ಸಿದ್ಧವಾಗಿದೆ. ಬಲಭಾಗದಲ್ಲಿರುವ 'Start Live Lyzr Voice Call (In App)' ಬಟನ್ ಕ್ಲಿಕ್ ಮಾಡಿ ಮತ್ತು ನಿಮ್ಮ ಭಾಷೆಯಲ್ಲಿ ಮಾತನಾಡಿ — ಸಂಭಾಷಣೆ ಇಲ್ಲಿ ಲೈವ್ ಆಗಿ ಕಾಣಿಸುತ್ತದೆ.",
+};
 
 const MARKET_DISPLAY_MAP = {
   KOLAR_APMC: "Kolar APMC",
@@ -104,94 +21,6 @@ const MARKET_DISPLAY_MAP = {
   SRINIVASAPUR_APMC: "Srinivasapur APMC",
   MULBAGAL_APMC: "Mulbagal APMC",
 };
-
-function parseAnswerForStep(stepKey, rawText) {
-  const txt = (rawText || "").trim();
-  const lower = txt.toLowerCase();
-
-  if (stepKey === "market_id") {
-    if (lower.includes("bangar") || lower.includes("बंगार") || lower.includes("ಬಂಗಾರ")) {
-      return { market_id: "BANGARPET_APMC" };
-    }
-    if (lower.includes("srinivas") || lower.includes("श्रीनिवास") || lower.includes("ಶ್ರೀನಿವಾಸ")) {
-      return { market_id: "SRINIVASAPUR_APMC" };
-    }
-    if (lower.includes("mulbag") || lower.includes("मुलबाग") || lower.includes("ಮುಳಬಾಗಿ")) {
-      return { market_id: "MULBAGAL_APMC" };
-    }
-    return { market_id: "KOLAR_APMC" };
-  }
-
-  if (stepKey === "variety_grade") {
-    const isHybrid = lower.includes("hybrid") || lower.includes("हाइब्रिड") || lower.includes("ಹೈಬ್ರಿಡ್");
-    const isFaq = lower.includes("faq") || lower.includes("first");
-    return {
-      variety: isHybrid ? "Hybrid" : "Tomato",
-      grade: isFaq ? "FAQ" : "Local",
-    };
-  }
-
-  if (stepKey === "quantity_kg") {
-    const numMatch = txt.replace(/,/g, "").match(/(\d+(?:\.\d+)?)/);
-    let qty = numMatch ? Number(numMatch[1]) : 2000;
-    if (lower.includes("quintal") || lower.includes("qtl") || lower.includes("क्विंटल") || lower.includes("ಕ್ವಿಂಟಾಲ್")) {
-      qty = qty * 100;
-    } else if (lower.includes("crate") || lower.includes("क्रेट") || lower.includes("ಕ್ರೇಟ್")) {
-      qty = qty * 25;
-    } else if (lower.includes("ton")) {
-      qty = qty * 1000;
-    }
-    if (!Number.isFinite(qty) || qty <= 0) qty = 2000;
-    return { quantity_kg: Math.round(qty) };
-  }
-
-  if (stepKey === "maturity_stage") {
-    if (lower.includes("green") || lower.includes("हर") || lower.includes("ಹಸಿರು")) {
-      return { maturity_stage: "mature_green" };
-    }
-    if (lower.includes("turn") || lower.includes("पलट") || lower.includes("ತಿಳಿ")) {
-      return { maturity_stage: "turning" };
-    }
-    if (lower.includes("over") || lower.includes("ज़्यादा") || lower.includes("अधिक") || lower.includes("ಹೆಚ್ಚು")) {
-      return { maturity_stage: "overripe" };
-    }
-    return { maturity_stage: "firm_ripe" };
-  }
-
-  if (stepKey === "urgency_storage") {
-    const hasStorage =
-      lower.includes("storage yes") ||
-      lower.includes("yes") ||
-      lower.includes("available") ||
-      lower.includes("cold") ||
-      lower.includes("हाँ") ||
-      lower.includes("ಹೌದು");
-    const noStorageExplicit =
-      lower.includes("no storage") ||
-      lower.includes("नहीं") ||
-      lower.includes("ಇಲ್ಲ");
-    let cashUrgency = "tomorrow";
-    if (lower.includes("today") || lower.includes("आज") || lower.includes("ಇಂದೇ") || lower.includes("ಇಂದು")) {
-      cashUrgency = "today";
-    } else if (lower.includes("flex") || lower.includes("wait") || lower.includes("रुक") || lower.includes("ಕಾಯ")) {
-      cashUrgency = "flexible";
-    }
-    return {
-      cash_urgency: cashUrgency,
-      storage_available: noStorageExplicit ? false : hasStorage,
-    };
-  }
-
-  if (stepKey === "transport_cost_rs") {
-    if (lower.includes("unknown") || lower.includes("अज्ञात") || lower.includes("नहीं पता") || lower.includes("ತಿಳಿದಿಲ್ಲ")) {
-      return { transport_cost_rs: null };
-    }
-    const numMatch = txt.replace(/,/g, "").match(/(\d+(?:\.\d+)?)/);
-    return { transport_cost_rs: numMatch ? Number(numMatch[1]) : null };
-  }
-
-  return {};
-}
 
 function buildFarmerCaseFromSlots(slots) {
   const quotes = CANDIDATE_MARKETS.map((m) => {
@@ -241,15 +70,7 @@ export default function VoiceAgentPage({
   onGoManual,
 }) {
   const v = t.voice;
-  const SpeechRec = useMemo(
-    () => (typeof window !== "undefined" ? window.SpeechRecognition || window.webkitSpeechRecognition : null),
-    []
-  );
 
-  const [stepIdx, setStepIdx] = useState(0);
-  const [speakerOn, setSpeakerOn] = useState(true);
-  const [listening, setListening] = useState(false);
-  const [textInput, setTextInput] = useState("");
   const [slots, setSlots] = useState({
     market_id: "KOLAR_APMC",
     variety: "Tomato",
@@ -263,16 +84,46 @@ export default function VoiceAgentPage({
   const [messages, setMessages] = useState(() => [
     {
       role: "agent",
-      text: VOICE_QUESTIONS[0].prompts[lang] || VOICE_QUESTIONS[0].prompts.en,
+      text: INITIAL_CALL_PROMPT[lang] || INITIAL_CALL_PROMPT.en,
     },
   ]);
-  const [webhookState, setWebhookState] = useState({ loading: false, error: null, data: null });
+  const [syncedAdvice, setSyncedAdvice] = useState(null);
   const [lyzrSync, setLyzrSync] = useState({ loading: false, info: null });
   const [liveCall, setLiveCall] = useState({ status: "idle", roomName: null, error: null });
-  const recognitionRef = useRef(null);
+
   const roomRef = useRef(null);
   const audioContainerRef = useRef(null);
-  const seenSegmentsRef = useRef(new Set());
+  const transcriptRef = useRef(null);
+
+  // Auto-scroll live call chat window smoothly as speech transcripts arrive.
+  useEffect(() => {
+    const el = transcriptRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [messages, syncedAdvice]);
+
+  const upsertStreamMessage = ({ segmentId, role, text, isFinal }) => {
+    const cleaned = (text || "").trim();
+    if (!cleaned) return;
+    setMessages((prev) => {
+      if (!segmentId) {
+        return [...prev, { role, text: cleaned, interim: !isFinal }];
+      }
+      const existingIdx = prev.findIndex((m) => m.segmentId === segmentId);
+      if (existingIdx >= 0) {
+        const next = [...prev];
+        next[existingIdx] = {
+          ...next[existingIdx],
+          role,
+          text: cleaned,
+          interim: !isFinal,
+        };
+        return next;
+      }
+      return [...prev, { segmentId, role, text: cleaned, interim: !isFinal }];
+    });
+  };
 
   const disconnectLiveRoom = async (roomNameToClose) => {
     try {
@@ -296,7 +147,6 @@ export default function VoiceAgentPage({
   const startLiveLyzrCall = async () => {
     if (liveCall.status === "connecting" || liveCall.status === "connected") return;
     setLiveCall({ status: "connecting", roomName: null, error: null });
-    seenSegmentsRef.current = new Set();
     try {
       const session = await startLyzrVoiceSession({
         userIdentity: `farmer_${lang}_${Date.now()}`,
@@ -321,18 +171,47 @@ export default function VoiceAgentPage({
       });
 
       room.on(RoomEvent.TranscriptionReceived, (segments, participant) => {
-        const finals = [];
+        const role = participant?.isLocal ? "user" : "agent";
         for (const seg of segments || []) {
-          if (seg?.final && seg.text?.trim() && !seenSegmentsRef.current.has(seg.id)) {
-            seenSegmentsRef.current.add(seg.id);
-            finals.push({
-              role: participant?.isLocal ? "user" : "agent",
-              text: seg.text.trim(),
+          if (seg?.text?.trim()) {
+            upsertStreamMessage({
+              segmentId: seg.id ? `${role}_${seg.id}` : null,
+              role,
+              text: seg.text,
+              isFinal: Boolean(seg.final),
             });
           }
         }
-        if (finals.length > 0) {
-          setMessages((prev) => [...prev, ...finals]);
+      });
+
+      room.on(RoomEvent.ChatMessage, (chatMsg, participant) => {
+        if (chatMsg?.message?.trim()) {
+          upsertStreamMessage({
+            segmentId: chatMsg.id ? `chat_${chatMsg.id}` : null,
+            role: participant?.isLocal ? "user" : "agent",
+            text: chatMsg.message,
+            isFinal: true,
+          });
+        }
+      });
+
+      room.on(RoomEvent.DataReceived, (payload, participant) => {
+        try {
+          const raw = new TextDecoder().decode(payload);
+          const parsed = JSON.parse(raw);
+          const msgText = parsed?.text || parsed?.transcript || parsed?.message;
+          if (typeof msgText === "string" && msgText.trim()) {
+            const role =
+              parsed?.role === "user" || participant?.isLocal ? "user" : "agent";
+            upsertStreamMessage({
+              segmentId: parsed?.id ? `data_${parsed.id}` : null,
+              role,
+              text: msgText,
+              isFinal: parsed?.is_final ?? parsed?.final ?? true,
+            });
+          }
+        } catch {
+          // Ignore non-JSON or control data frames
         }
       });
 
@@ -349,11 +228,10 @@ export default function VoiceAgentPage({
         roomName: session.roomName || null,
         error: null,
       });
-      setMessages((prev) => [
-        ...prev,
+      setMessages([
         {
           role: "agent",
-          text: "Connected live to FasalMitra Lyzr Voice Agent (AssemblyAI + ElevenLabs). Start speaking now!",
+          text: "Connected live to FasalMitra Lyzr Voice Agent. Speak directly into your mic — this transcript moves automatically with your call.",
         },
       ]);
     } catch (err) {
@@ -380,7 +258,7 @@ export default function VoiceAgentPage({
       if (!res?.has_session || !res?.session?.parsed_request) {
         setLyzrSync({
           loading: false,
-          info: "No live Lyzr call captured yet. Start a call in Lyzr Studio (with ngrok running), then click Sync.",
+          info: "No live Lyzr call captured yet. Finish a call (with ngrok running), then click Sync.",
         });
         return;
       }
@@ -401,17 +279,10 @@ export default function VoiceAgentPage({
       setSlots(syncedSlots);
       const builtCase = buildFarmerCaseFromSlots(syncedSlots);
       onVoiceCompleted(builtCase);
-      setStepIdx(VOICE_QUESTIONS.length);
-      setWebhookState({
-        loading: false,
-        error: null,
-        data: {
-          voice_reply: res.session.recommendation_summary,
-          recommendation: {
-            recommended_option: { display_name: res.session.recommended_market },
-            perishability_wait_1_day: { risk_band: res.session.wait_1_day_risk },
-          },
-        },
+      setSyncedAdvice({
+        recommended_market: res.session.recommended_market,
+        wait_1_day_risk: res.session.wait_1_day_risk,
+        summary: res.session.recommendation_summary,
       });
       setMessages((prev) => [
         ...prev,
@@ -432,32 +303,16 @@ export default function VoiceAgentPage({
     }
   };
 
-  const speakText = (text) => {
-    if (!speakerOn || typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    try {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = lang === "kn" ? "kn-IN" : lang === "hi" ? "hi-IN" : "en-IN";
-      utter.rate = 0.96;
-      window.speechSynthesis.speak(utter);
-    } catch {
-      // Ignore browser TTS restriction errors
-    }
-  };
-
   useEffect(() => {
-    const q = VOICE_QUESTIONS[0];
-    const prompt = q.prompts[lang] || q.prompts.en;
-    setStepIdx(0);
-    setWebhookState({ loading: false, error: null, data: null });
-    setMessages([{ role: "agent", text: prompt }]);
+    if (liveCall.status === "connected" || liveCall.status === "connecting") {
+      return;
+    }
+    setMessages([{ role: "agent", text: INITIAL_CALL_PROMPT[lang] || INITIAL_CALL_PROMPT.en }]);
   }, [lang]);
 
   useEffect(() => {
     return () => {
       try {
-        recognitionRef.current?.stop();
-        window.speechSynthesis?.cancel();
         roomRef.current?.disconnect();
       } catch {
         // Ignore cleanup errors
@@ -465,214 +320,79 @@ export default function VoiceAgentPage({
     };
   }, []);
 
-  const submitFinalVoice = async (finalSlots) => {
-    setWebhookState({ loading: true, error: null, data: null });
-    const builtCase = buildFarmerCaseFromSlots(finalSlots);
-    try {
-      const res = await postVoiceWebhook({
-        collected_data: {
-          market_id: finalSlots.market_id,
-          variety: finalSlots.variety,
-          grade: finalSlots.grade,
-          quantity_kg: finalSlots.quantity_kg,
-          maturity_stage: finalSlots.maturity_stage,
-          cash_urgency: finalSlots.cash_urgency,
-          storage_available: finalSlots.storage_available,
-          transport_cost_rs: finalSlots.transport_cost_rs,
-          language: lang,
-        },
-      });
-      setWebhookState({ loading: false, error: null, data: res });
-      onVoiceCompleted(builtCase);
-      const replyText = res.voice_reply || res.recommendation?.summary || "";
-      if (replyText) {
-        setMessages((prev) => [...prev, { role: "agent", text: replyText }]);
-        speakText(replyText);
-      }
-    } catch (err) {
-      setWebhookState({
-        loading: false,
-        error: err.message || "Could not reach voice backend endpoint.",
-        data: null,
-      });
-    }
-  };
-
-  const handleUserReply = async (rawValue) => {
-    const cleaned = (rawValue || "").trim();
-    if (!cleaned || stepIdx >= VOICE_QUESTIONS.length) return;
-
-    const currentQ = VOICE_QUESTIONS[stepIdx];
-    const parsedPatch = parseAnswerForStep(currentQ.key, cleaned);
-    const nextSlots = { ...slots, ...parsedPatch };
-    setSlots(nextSlots);
-    setTextInput("");
-
-    const updatedMsgs = [...messages, { role: "user", text: cleaned }];
-    const nextIdx = stepIdx + 1;
-    setStepIdx(nextIdx);
-
-    if (nextIdx < VOICE_QUESTIONS.length) {
-      const nextPrompt =
-        VOICE_QUESTIONS[nextIdx].prompts[lang] || VOICE_QUESTIONS[nextIdx].prompts.en;
-      setMessages([...updatedMsgs, { role: "agent", text: nextPrompt }]);
-      speakText(nextPrompt);
-    } else {
-      setMessages(updatedMsgs);
-      await submitFinalVoice(nextSlots);
-    }
-  };
-
-  const toggleMic = () => {
-    if (!SpeechRec) return;
-    if (listening) {
-      recognitionRef.current?.stop();
-      setListening(false);
-      return;
-    }
-    try {
-      const rec = new SpeechRec();
-      rec.lang = lang === "kn" ? "kn-IN" : lang === "hi" ? "hi-IN" : "en-IN";
-      rec.interimResults = false;
-      rec.maxAlternatives = 1;
-      rec.onstart = () => setListening(true);
-      rec.onend = () => setListening(false);
-      rec.onerror = () => setListening(false);
-      rec.onresult = (event) => {
-        const transcript = event.results?.[0]?.[0]?.transcript || "";
-        if (transcript) {
-          handleUserReply(transcript);
-        }
-      };
-      recognitionRef.current = rec;
-      rec.start();
-    } catch {
-      setListening(false);
-    }
-  };
-
   const handleRestart = () => {
-    const firstPrompt = VOICE_QUESTIONS[0].prompts[lang] || VOICE_QUESTIONS[0].prompts.en;
-    setStepIdx(0);
-    setWebhookState({ loading: false, error: null, data: null });
-    setMessages([{ role: "agent", text: firstPrompt }]);
-    speakText(firstPrompt);
+    setSyncedAdvice(null);
+    setLyzrSync({ loading: false, info: null });
+    setMessages([{ role: "agent", text: INITIAL_CALL_PROMPT[lang] || INITIAL_CALL_PROMPT.en }]);
   };
 
-  const currentQuestion = stepIdx < VOICE_QUESTIONS.length ? VOICE_QUESTIONS[stepIdx] : null;
+  const isLiveConnected = liveCall.status === "connected";
 
   return (
     <div className="card voice-card">
-      <div className="row-between">
-        <div>
-          <h2>🎙️ {v.heading}</h2>
-          <p className="field-help" style={{ marginTop: 0 }}>{v.subtitle}</p>
-        </div>
-        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => setSpeakerOn((s) => !s)}
-          >
-            {speakerOn ? `🔊 ${v.speakerOn}` : `🔇 ${v.speakerOff}`}
-          </button>
+      <div className="page-media-banner">
+        <img
+          src="/images/farmer-phone.jpg"
+          alt="Farmer using FasalMitra voice assistant beside tomato crates"
+          className="page-media-thumb"
+        />
+        <div className="row-between" style={{ flex: 1 }}>
+          <div>
+            <h2 className="inline-icon-heading" style={{ margin: 0 }}>
+              <MicIcon size={18} />
+              <span>{v.heading}</span>
+            </h2>
+            <p className="field-help" style={{ marginTop: "2px" }}>
+              Speak directly with our multilingual Lyzr Voice Assistant — your live transcript updates below and syncs into Steps 1–4.
+            </p>
+          </div>
           <button type="button" className="btn btn-ghost" onClick={handleRestart}>
-            ↻ {v.restartBtn}
+            <RefreshIcon size={15} />
+            <span>{v.restartBtn}</span>
           </button>
         </div>
       </div>
 
-      {!SpeechRec && (
-        <div style={{ marginTop: "10px" }}>
-          <WarningBanner variant="info" title={v.noSpeechWarn} />
-        </div>
-      )}
-
       <div className="voice-layout" style={{ marginTop: "12px" }}>
         <div className="voice-chat-pane">
-          <div className="voice-transcript" aria-live="polite">
+          <div ref={transcriptRef} className="voice-transcript" aria-live="polite">
             {messages.map((m, idx) => (
               <div
-                key={idx}
-                className={`chat-bubble ${m.role === "user" ? "chat-user" : "chat-agent"}`}
+                key={m.segmentId || idx}
+                className={`chat-bubble ${m.role === "user" ? "chat-user" : "chat-agent"} ${
+                  m.interim ? "chat-interim" : ""
+                }`}
               >
-                <span className="chat-role">{m.role === "user" ? "Farmer" : "FasalMitra AI"}</span>
+                <span className="chat-role">
+                  {m.role === "user" ? "Farmer" : "FasalMitra AI"}
+                  {m.interim ? " • speaking..." : ""}
+                </span>
                 <div>{m.text}</div>
               </div>
             ))}
           </div>
 
-          {currentQuestion && (
-            <div className="voice-controls">
-              <div className="mic-row">
-                <button
-                  type="button"
-                  className={`mic-btn ${listening ? "listening" : ""}`}
-                  onClick={toggleMic}
-                  disabled={!SpeechRec}
-                >
-                  {listening ? `⏹ ${v.listeningBtn}` : `🎙️ ${v.speakBtn}`}
-                </button>
-              </div>
-
-              <div className="quick-chips">
-                {currentQuestion.chips.map((c) => (
-                  <button
-                    key={c.label}
-                    type="button"
-                    className="chip-btn"
-                    onClick={() => handleUserReply(c.value)}
-                  >
-                    {c.label}
-                  </button>
-                ))}
-              </div>
-
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  handleUserReply(textInput);
-                }}
-                style={{ display: "flex", gap: "8px", marginTop: "8px" }}
-              >
-                <input
-                  type="text"
-                  className="input"
-                  value={textInput}
-                  onChange={(e) => setTextInput(e.target.value)}
-                  placeholder={v.inputPlaceholder}
-                />
-                <button
-                  type="submit"
-                  className="btn btn-secondary"
-                  disabled={!textInput.trim()}
-                >
-                  {v.sendBtn}
-                </button>
-              </form>
+          {isLiveConnected && (
+            <div className="banner banner-info" style={{ marginTop: "4px", marginBottom: "0" }}>
+              <span className="status-dot status-dot-live" />
+              Live Lyzr Voice Call active — speak freely; captions scroll automatically above. Click{" "}
+              <strong>End Live Call &amp; Sync Advice</strong> on the right when done.
             </div>
           )}
 
-          {webhookState.loading && (
-            <div className="banner banner-info" style={{ marginTop: "12px" }}>
-              Computing live market prices, perishability & net return...
+          {liveCall.error && (
+            <div style={{ marginTop: "10px" }}>
+              <WarningBanner variant="danger" title={liveCall.error} />
             </div>
           )}
 
-          {webhookState.error && (
-            <div style={{ marginTop: "12px" }}>
-              <WarningBanner variant="danger" title={webhookState.error} />
-            </div>
-          )}
-
-          {webhookState.data && (
+          {syncedAdvice && (
             <div className="voice-result-actions">
               <div className="banner banner-info">
-                <strong>✅ {v.adviceReadyTitle}:</strong>{" "}
-                {webhookState.data.recommendation?.recommended_option?.display_name || MARKET_DISPLAY_MAP[slots.market_id]}
-                {" • "}
-                {webhookState.data.recommendation?.perishability_wait_1_day?.risk_band
-                  ? `Wait-1-Day Risk: ${webhookState.data.recommendation.perishability_wait_1_day.risk_band.toUpperCase()}`
+                <strong>{v.adviceReadyTitle}:</strong>{" "}
+                {syncedAdvice.recommended_market || MARKET_DISPLAY_MAP[slots.market_id]}
+                {syncedAdvice.wait_1_day_risk
+                  ? ` • Wait-1-Day Risk: ${syncedAdvice.wait_1_day_risk.toUpperCase()}`
                   : ""}
               </div>
               <div className="grid-2">
@@ -698,6 +418,7 @@ export default function VoiceAgentPage({
         <aside className="voice-slots-pane">
           <strong>{v.collectingLabel}</strong>
           <ul className="slot-list">
+            <li><span>Language</span><strong>{lang.toUpperCase()}</strong></li>
             <li><span>Mandi</span><strong>{MARKET_DISPLAY_MAP[slots.market_id] || slots.market_id}</strong></li>
             <li><span>Variety / Grade</span><strong>{slots.variety} ({slots.grade})</strong></li>
             <li><span>Quantity</span><strong>{slots.quantity_kg} kg</strong></li>
@@ -720,10 +441,19 @@ export default function VoiceAgentPage({
             <p style={{ marginBottom: "8px" }}>
               ID: <code>6b1c0e18493709a478c8910f</code> • Status:{" "}
               <strong>
+                <span
+                  className={`status-dot ${
+                    liveCall.status === "connected"
+                      ? "status-dot-live"
+                      : liveCall.status === "connecting"
+                        ? "status-dot-wait"
+                        : "status-dot-idle"
+                  }`}
+                />
                 {liveCall.status === "connected"
-                  ? "🟢 Live Call Connected"
+                  ? "Live Call Connected"
                   : liveCall.status === "connecting"
-                    ? "🟡 Connecting..."
+                    ? "Connecting..."
                     : "Ready"}
               </strong>
             </p>
@@ -732,54 +462,34 @@ export default function VoiceAgentPage({
                 <button
                   type="button"
                   className="mic-btn listening"
-                  style={{ minHeight: "42px", padding: "8px 12px", fontSize: "0.88rem" }}
+                  style={{ minHeight: "40px", padding: "8px 12px", fontSize: "0.86rem", width: "100%" }}
                   onClick={endLiveLyzrCall}
                 >
-                  ⏹ End Live Call & Sync Advice
+                  End Live Call &amp; Sync Advice
                 </button>
               ) : (
                 <button
                   type="button"
                   className="btn btn-primary"
-                  style={{ minHeight: "42px", padding: "8px 12px", fontSize: "0.88rem" }}
+                  style={{ minHeight: "40px", padding: "8px 12px", fontSize: "0.86rem" }}
                   onClick={startLiveLyzrCall}
                   disabled={liveCall.status === "connecting"}
                 >
                   {liveCall.status === "connecting"
                     ? "Connecting Audio..."
-                    : "📞 Start Live Lyzr Voice Call (In App)"}
+                    : "Start Live Lyzr Voice Call (In App)"}
                 </button>
               )}
               <button
                 type="button"
                 className="btn btn-secondary"
-                style={{ minHeight: "40px", padding: "8px 10px", fontSize: "0.84rem" }}
+                style={{ minHeight: "38px", padding: "8px 10px", fontSize: "0.84rem" }}
                 onClick={handleSyncLyzrCall}
                 disabled={lyzrSync.loading}
               >
-                {lyzrSync.loading ? "Syncing..." : "🔄 Sync Latest Lyzr Call Into App"}
+                {lyzrSync.loading ? "Syncing..." : "Sync Latest Lyzr Call Into App"}
               </button>
-              <a
-                href={DEFAULT_LYZR_VOICE_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="btn btn-ghost"
-                style={{
-                  textAlign: "center",
-                  textDecoration: "none",
-                  minHeight: "36px",
-                  padding: "6px 10px",
-                  fontSize: "0.8rem",
-                }}
-              >
-                Open Lyzr Studio Playground ↗
-              </a>
             </div>
-            {liveCall.error && (
-              <p style={{ marginTop: "6px", color: "var(--danger-text)", fontWeight: 600 }}>
-                {liveCall.error}
-              </p>
-            )}
             {lyzrSync.info && (
               <p style={{ marginTop: "6px", color: "var(--primary-dark)", fontWeight: 600 }}>
                 {lyzrSync.info}

@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { ClipboardIcon } from "../components/Icons";
 import {
   KnownOrUnknownCostField,
   MarketTransportCostFields,
@@ -136,7 +137,7 @@ export default function IntakePage({ formState, setFormState, onConfirmed, t }) 
           <button type="button" className="btn btn-ghost" onClick={() => setShowSummary(false)}>
             {t.intake.editBtn}
           </button>
-          <button type="button" className="btn btn-primary" onClick={() => onConfirmed(payload)}>
+          <button type="button" className="btn btn-primary btn-block" onClick={() => onConfirmed(payload)}>
             {t.intake.compareMarketsBtn}
           </button>
         </div>
@@ -146,11 +147,26 @@ export default function IntakePage({ formState, setFormState, onConfirmed, t }) 
 
   return (
     <form className="card" onSubmit={handleReview} noValidate>
-      <div className="row-between" style={{ marginBottom: "12px" }}>
-        <h2 style={{ margin: 0 }}>{t.intake.heading}</h2>
-        <button type="button" className="btn btn-secondary" onClick={handleFillDemo}>
-          {t.intake.fillDemoBtn}
-        </button>
+      <div className="page-media-banner">
+        <img
+          src="/images/kolar-farm.jpg"
+          alt="Kolar tomato farm lot"
+          className="page-media-thumb"
+        />
+        <div className="row-between" style={{ flex: 1 }}>
+          <div>
+            <h2 className="inline-icon-heading" style={{ margin: 0 }}>
+              <ClipboardIcon size={18} />
+              <span>{t.intake.heading}</span>
+            </h2>
+            <p className="field-help" style={{ marginTop: "2px" }}>
+              Enter harvest volume, maturity stage, overnight storage, and known transport quotes.
+            </p>
+          </div>
+          <button type="button" className="btn btn-secondary" onClick={handleFillDemo}>
+            {t.intake.fillDemoBtn}
+          </button>
+        </div>
       </div>
 
       {formState.isDemoData && <WarningBanner variant="info" title={t.intake.demoNotice} />}
@@ -336,7 +352,7 @@ export default function IntakePage({ formState, setFormState, onConfirmed, t }) 
         error={errors.fees}
       />
 
-      <button type="submit" className="btn btn-primary">
+      <button type="submit" className="btn btn-primary btn-block">
         {t.intake.reviewBtn}
       </button>
     </form>

@@ -16,7 +16,10 @@ from typing import Any
 import pandas as pd
 
 from backend.app.agents.lyzr_client import LyzrAgentClient, LyzrConfigError
-from backend.app.agents.prompts import MANAGER_AGENT_SYSTEM_PROMPT
+from backend.app.agents.prompts import (
+    CHAT_ASSISTANT_SYSTEM_PROMPT,
+    MANAGER_AGENT_SYSTEM_PROMPT,
+)
 from backend.app.core.config import Settings
 from backend.app.schemas.forecast import ForecastRequest, ForecastResponse
 from backend.app.schemas.optimise import CostInputs, MarketOptionInput, OptimiseRequest, RankedMarketOption
@@ -173,10 +176,63 @@ def _optional_lyzr_paraphrase(
     return response_payload.summary, response_payload.farmer_next_action, False
 
 
+def _identity_or_intro_reply(message: str, language: str) -> str | None:
+    lower = (message or "").strip().lower()
+    if not lower:
+        return None
+    identity_triggers = (
+        "who are you",
+        "what are you",
+        "introduce yourself",
+        "your name",
+        "what is fasalmitra",
+        "what can you do",
+        "how do you work",
+        "how does this work",
+        "तुम कौन हो",
+        "आप कौन हैं",
+        "फसलमित्र क्या है",
+        "ನೀವು ಯಾರು",
+    )
+    is_pure_greeting = lower in {"hi", "hello", "hey", "namaste", "namaskara", "नमस्ते", "ನಮಸ್ಕಾರ"}
+    if not (is_pure_greeting or any(tok in lower for tok in identity_triggers)):
+        return None
+
+    if language == "hi":
+        return (
+            "मैं फ़सलमित्र AI हूँ — कोलार के टमाटर किसानों के लिए एक मंडी निर्णय सहायक। "
+            "मैं आपकी स्थानीय मंडियों (कोलार, बंगारपेट, श्रीनिवासपुर, मुलबागल) के ताज़ा भावों की तुलना करता हूँ, "
+            "गाड़ी-भाड़े और मंडी खर्च के बाद असली शुद्ध कमाई निकालता हूँ, और टमाटर की पकाई व लाइव मौसम देखकर "
+            "बताता हूँ कि आज बेचना सुरक्षित है या 1–2 दिन रुकना। अंतिम निर्णय हमेशा आपका होता है।"
+        )
+    if language == "kn":
+        return (
+            "ನಾನು ಫಸಲ್‌ಮಿತ್ರ AI — ಕೋಲಾರದ ಟೊಮೆಟೊ ರೈತರಿಗಾಗಿ ರೂಪಿಸಲಾದ ಮಂಡಿ ನಿರ್ಧಾರ ಸಹಾಯಕ. "
+            "ಸಮೀಪದ ಮಂಡಿಗಳ ದರಗಳನ್ನು ಹೋಲಿಸಿ, ಸಾಗಣೆ ಮತ್ತು ಶುಲ್ಕಗಳನ್ನು ಕಳೆದ ನಂತರ ನಿಜವಾದ ನಿವ್ವಳ ಆದಾಯವನ್ನು ತೋರಿಸುತ್ತೇನೆ, "
+            "ಹಾಗೂ ಟೊಮೆಟೊ ಹಣ್ಣಾಗುವ ಸ್ಥಿತಿ ಮತ್ತು ಲೈವ್ ಹವಾಮಾನದ ಆಧಾರದಲ್ಲಿ ಇಂದು ಮಾರುವುದು ಸುರಕ್ಷಿತವೇ ಅಥವಾ ಕಾಯಬಹುದೇ ಎಂದು ತಿಳಿಸುತ್ತೇನೆ. ಅಂತಿಮ ನಿರ್ಧಾರ ನಿಮ್ಮದೇ."
+        )
+    return (
+        "I am FasalMitra AI, an agricultural decision assistant built for tomato farmers in Kolar, Karnataka. "
+        "I help you compare AGMARKNET prices across nearby mandis (Kolar, Bangarpet, Srinivasapur, and Mulbagal), "
+        "deduct real transport and mandi fees to see true net take-home profit, and check tomato ripeness against live local weather "
+        "before you decide whether to sell today or wait 1–2 days. Every final decision always stays in your hands."
+    )
+
+
 def ask_lyzr_manager_agent(req: AgentChatRequest) -> AgentChatResponse:
     """Send a farmer question plus deterministic context to the configured Lyzr Manager Agent."""
+    intro_reply = _identity_or_intro_reply(req.message, req.language)
+    if intro_reply is not None:
+        return AgentChatResponse(
+            session_id=req.session_id,
+            reply=intro_reply,
+            configured=True,
+            source="fasalmitra_assistant",
+        )
+
     prompt_payload = {
-        "instructions": MANAGER_AGENT_SYSTEM_PROMPT,
+        "instructions": CHAT_ASSISTANT_SYSTEM_PROMPT,
+        "response_mode": "plain_text_conversation",
         "language": req.language,
         "farmer_question": req.message,
         "grounded_context": req.recommendation_context or {},

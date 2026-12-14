@@ -1,50 +1,79 @@
 import React from "react";
+import {
+  BookmarkIcon,
+  ChatBubbleIcon,
+  ClipboardIcon,
+  MicIcon,
+} from "../components/Icons";
 
-export default function WelcomePage({ t, onChooseVoice, onChooseManual }) {
+export default function WelcomePage({
+  t,
+  onChooseVoice,
+  onChooseManual,
+  onChooseChat,
+  onChooseSaved,
+}) {
   const w = t.welcome;
 
   return (
     <div className="welcome-wrap">
       <section className="hero-banner">
-        <div className="hero-content">
-          <span className="hero-pill">{w.badge}</span>
-          <h2 className="hero-title">{w.heroTitle}</h2>
-          <p className="hero-subtitle">{w.heroSubtitle}</p>
-
-          <div className="hero-pillars">
-            <div className="pillar-chip">
-              <span className="pillar-dot pillar-dot-green" />
-              <span>{w.pillarPrices}</span>
-            </div>
-            <div className="pillar-chip">
-              <span className="pillar-dot pillar-dot-gold" />
-              <span>{w.pillarNet}</span>
-            </div>
-            <div className="pillar-chip">
-              <span className="pillar-dot pillar-dot-tomato" />
-              <span>{w.pillarSafety}</span>
+        <div className="hero-split">
+          <div>
+            <div className="hero-eyebrow">{w.badge}</div>
+            <h2 className="hero-title">{w.heroTitle}</h2>
+            <p className="hero-subtitle" style={{ marginBottom: 0 }}>
+              {w.heroSubtitle}
+            </p>
+          </div>
+          <div className="hero-photo-frame">
+            <img
+              src="/images/farmer-crate.jpg"
+              alt="Kolar tomato farmer holding harvested tomato crate"
+            />
+            <div className="hero-photo-caption">
+              Kolar Tomato Harvest • Direct APMC Decision Support
             </div>
           </div>
         </div>
 
-        <div className="hero-emblem" aria-hidden="true">
-          <svg viewBox="0 0 120 120" className="tomato-svg">
-            <defs>
-              <radialGradient id="tomatoGrad" cx="38%" cy="32%" r="65%">
-                <stop offset="0%" stopColor="#ff6b52" />
-                <stop offset="58%" stopColor="#c83a2b" />
-                <stop offset="100%" stopColor="#8d1e13" />
-              </radialGradient>
-            </defs>
-            <circle cx="60" cy="66" r="42" fill="url(#tomatoGrad)" />
-            <ellipse cx="47" cy="48" rx="11" ry="6" transform="rotate(-24 47 48)" fill="rgba(255,255,255,0.28)" />
-            <path
-              d="M60 26 C52 18, 40 20, 35 28 C44 30, 52 29, 60 32 C68 29, 76 30, 85 28 C80 20, 68 18, 60 26 Z"
-              fill="#2e8b47"
-            />
-            <path d="M58 28 C58 18, 62 12, 68 10" stroke="#1c6b3a" strokeWidth="4" strokeLinecap="round" fill="none" />
-          </svg>
-          <span className="emblem-caption">Kolar Mandi Pilot</span>
+        <div className="hero-summary-strip">
+          <div className="hero-metric-item">
+            <span className="hero-metric-kicker">Market Data</span>
+            <span className="hero-metric-text">{w.pillarPrices}</span>
+          </div>
+          <div className="hero-metric-item">
+            <span className="hero-metric-kicker">Net Return</span>
+            <span className="hero-metric-text">{w.pillarNet}</span>
+          </div>
+          <div className="hero-metric-item">
+            <span className="hero-metric-kicker">Spoilage Guard</span>
+            <span className="hero-metric-text">{w.pillarSafety}</span>
+          </div>
+        </div>
+      </section>
+
+      <section className="photo-strip" aria-label="Workflow overview">
+        <div className="photo-strip-card">
+          <img src="/images/kolar-farm.jpg" alt="Tomato farm rows in Kolar district" />
+          <div className="photo-strip-meta">
+            <strong>1. Field &amp; Ripeness Check</strong>
+            <span>Record variety, harvest volume &amp; overnight storage</span>
+          </div>
+        </div>
+        <div className="photo-strip-card">
+          <img src="/images/apmc-mandi.jpg" alt="Morning tomato trading at Kolar APMC mandi" />
+          <div className="photo-strip-meta">
+            <strong>2. Mandi Net Comparison</strong>
+            <span>Compare Kolar, Bangarpet, Srinivasapur &amp; Mulbagal</span>
+          </div>
+        </div>
+        <div className="photo-strip-card">
+          <img src="/images/farmer-phone.jpg" alt="Farmer checking tomato market rates on mobile" />
+          <div className="photo-strip-meta">
+            <strong>3. Voice &amp; Weather Guidance</strong>
+            <span>Ask in Kannada, Hindi, or English before selling</span>
+          </div>
         </div>
       </section>
 
@@ -59,7 +88,9 @@ export default function WelcomePage({ t, onChooseVoice, onChooseManual }) {
           onClick={onChooseVoice}
         >
           <div className="entry-top">
-            <span className="entry-icon" aria-hidden="true">🎙️</span>
+            <span className="entry-icon-box" aria-hidden="true">
+              <MicIcon size={18} />
+            </span>
             <span className="badge badge-tomato">{w.voiceTag}</span>
           </div>
           <h4>{w.voiceTitle}</h4>
@@ -73,7 +104,9 @@ export default function WelcomePage({ t, onChooseVoice, onChooseManual }) {
           onClick={onChooseManual}
         >
           <div className="entry-top">
-            <span className="entry-icon" aria-hidden="true">📝</span>
+            <span className="entry-icon-box" aria-hidden="true">
+              <ClipboardIcon size={18} />
+            </span>
             <span className="badge badge-recent">{w.manualTag}</span>
           </div>
           <h4>{w.manualTitle}</h4>
@@ -81,6 +114,17 @@ export default function WelcomePage({ t, onChooseVoice, onChooseManual }) {
           <span className="entry-cta entry-cta-manual">{w.manualCta}</span>
         </button>
       </section>
+
+      <div className="grid-2">
+        <button type="button" className="btn btn-secondary" onClick={onChooseChat}>
+          <ChatBubbleIcon size={16} />
+          <span>Chat with FasalMitra AI →</span>
+        </button>
+        <button type="button" className="btn btn-ghost" onClick={onChooseSaved}>
+          <BookmarkIcon size={16} />
+          <span>View Saved Decisions →</span>
+        </button>
+      </div>
 
       <p className="welcome-footnote">{w.demoShortcut}</p>
     </div>

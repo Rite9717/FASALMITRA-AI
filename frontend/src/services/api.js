@@ -190,3 +190,23 @@ export function postRipeningRisk(payload) {
     body: payload,
   });
 }
+
+export function syncMarkets({ force = false } = {}) {
+  return requestJson("/api/v1/markets/sync", {
+    method: "POST",
+    params: { force },
+  });
+}
+
+export function fetchSavedDecisions(limit = 50) {
+  return requestJson("/api/v1/decisions", {
+    params: { limit },
+  });
+}
+
+export function saveDecision(payload) {
+  return requestJson("/api/v1/decisions", {
+    method: "POST",
+    body: payload,
+  });
+}

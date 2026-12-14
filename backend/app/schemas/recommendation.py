@@ -111,4 +111,4 @@ class AgentChatResponse(BaseModel):
     session_id: str
     reply: str
     configured: bool
-    source: Literal["lyzr_manager_agent", "fallback_unconfigured"]
+    source: Literal["lyzr_manager_agent", "fasalmitra_assistant", "fallback_unconfigured"]

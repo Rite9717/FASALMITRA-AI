@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { ChartBarIcon, RefreshIcon } from "../components/Icons";
 import MarketCard from "../components/MarketCard";
 import PriceHistoryChart from "../components/PriceHistoryChart";
 import WarningBanner from "../components/WarningBanner";
-import { fetchMarketPrices, fetchMarkets, fetchTrends, postForecast } from "../services/api";
+import { fetchMarketPrices, fetchMarkets, fetchTrends, postForecast, syncMarkets } from "../services/api";
 
 function forecastBadgeInfo(status) {
   if (status === "accepted") return { cls: "badge badge-recent", label: "ML ACCEPTED" };
@@ -35,6 +36,8 @@ export default function MarketComparisonPage({ farmerCase, onProceedNext, t }) {
     error: null,
     data: null,
   });
+  const [syncingRates, setSyncingRates] = useState(false);
+  const autoSyncedRef = useRef(false);
 
   const loadMarketsAndTrends = async () => {
     setMarketsState({ loading: true, error: null, data: null });
@@ -67,6 +70,20 @@ export default function MarketComparisonPage({ farmerCase, onProceedNext, t }) {
       } else {
         setSelectedMarketId(null);
       }
+
+      const hasStale = (marketsRes.markets || []).some((m) => m.freshness?.is_stale);
+      if (hasStale && !autoSyncedRef.current) {
+        autoSyncedRef.current = true;
+        setSyncingRates(true);
+        syncMarkets({ force: false })
+          .then((syncRes) => {
+            if (syncRes?.added_rows > 0) {
+              loadMarketsAndTrends();
+            }
+          })
+          .catch(() => {})
+          .finally(() => setSyncingRates(false));
+      }
     } catch (err) {
       setMarketsState({
         loading: false,
@@ -75,6 +92,18 @@ export default function MarketComparisonPage({ farmerCase, onProceedNext, t }) {
       });
       setTrendsState({ loading: false, data: null });
     }
+  };
+
+  const handleRefreshAndSync = async () => {
+    setSyncingRates(true);
+    try {
+      await syncMarkets({ force: true });
+    } catch {
+      // Fall back to reloading cached local market data if offline.
+    } finally {
+      setSyncingRates(false);
+    }
+    await loadMarketsAndTrends();
   };
 
   useEffect(() => {
@@ -143,7 +172,14 @@ export default function MarketComparisonPage({ farmerCase, onProceedNext, t }) {
 
   const marketsData = marketsState.data;
   const markets = marketsData?.markets || [];
-  const staleCount = markets.filter((m) => m.freshness?.is_stale).length;
+  const activeMarkets = markets.filter(
+    (m) => m.freshness?.age_days === null || m.freshness?.age_days === undefined || m.freshness.age_days <= 30
+  );
+  const inactiveMarkets = markets.filter(
+    (m) => typeof m.freshness?.age_days === "number" && m.freshness.age_days > 30
+  );
+  const visibleGridMarkets = activeMarkets.length > 0 ? activeMarkets : markets;
+  const activeStaleCount = visibleGridMarkets.filter((m) => m.freshness?.is_stale).length;
 
   const selectedMarketTrend = (trendsState.data?.trends || []).find(
     (tr) =>
@@ -154,29 +190,45 @@ export default function MarketComparisonPage({ farmerCase, onProceedNext, t }) {
   return (
     <div>
       <div className="card">
-        <div className="row-between">
-          <div>
-            <h2 style={{ margin: 0 }}>{t.markets.heading}</h2>
-            <p className="field-help">
-              {farmerCase?.district || "Kolar"}, {farmerCase?.commodity || "Tomato"} •{" "}
-              {farmerCase?.quantity_kg ? `${farmerCase.quantity_kg.toLocaleString()} kg` : "2,000 kg"}
-            </p>
-          </div>
-          <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-            <select
-              aria-label="Filter variety"
-              className="select"
-              style={{ width: "auto", minHeight: "42px" }}
-              value={varietyFilter}
-              onChange={(e) => setVarietyFilter(e.target.value)}
-            >
-              <option value="Tomato">Variety: Tomato</option>
-              <option value="Hybrid">Variety: Hybrid</option>
-              <option value="All">All varieties</option>
-            </select>
-            <button type="button" className="btn btn-secondary" onClick={loadMarketsAndTrends}>
-              {t.markets.refreshBtn}
-            </button>
+        <div className="page-media-banner">
+          <img
+            src="/images/apmc-mandi.jpg"
+            alt="Kolar APMC tomato auction market"
+            className="page-media-thumb"
+          />
+          <div className="row-between" style={{ flex: 1 }}>
+            <div>
+              <h2 className="inline-icon-heading" style={{ margin: 0 }}>
+                <ChartBarIcon size={18} />
+                <span>{t.markets.heading}</span>
+              </h2>
+              <p className="field-help">
+                {farmerCase?.district || "Kolar"}, {farmerCase?.commodity || "Tomato"} •{" "}
+                {farmerCase?.quantity_kg ? `${farmerCase.quantity_kg.toLocaleString()} kg` : "2,000 kg"}
+              </p>
+            </div>
+            <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+              <select
+                aria-label="Filter variety"
+                className="select"
+                style={{ width: "auto", minHeight: "42px" }}
+                value={varietyFilter}
+                onChange={(e) => setVarietyFilter(e.target.value)}
+              >
+                <option value="Tomato">Variety: Tomato</option>
+                <option value="Hybrid">Variety: Hybrid</option>
+                <option value="All">All varieties</option>
+              </select>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={syncingRates}
+                onClick={handleRefreshAndSync}
+              >
+                <RefreshIcon size={15} />
+                <span>{syncingRates ? "Syncing..." : t.markets.refreshBtn}</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -231,12 +283,12 @@ export default function MarketComparisonPage({ farmerCase, onProceedNext, t }) {
             <WarningBanner variant="warn" title="Market Data Warnings" messages={marketsData.warnings} />
           )}
 
-          {staleCount > 0 && (
+          {activeStaleCount > 0 && (
             <WarningBanner
               variant="warn"
-              title={`${staleCount} of ${markets.length} markets have stale reports`}
+              title={`${activeStaleCount} of ${visibleGridMarkets.length} active markets have delayed/stale reports`}
               messages={[
-                "Stale records show their latest report date rather than live prices.",
+                "AGMARKNET mandis only publish on active auction days (weekend or holiday dates are skipped by data.gov.in until the next reporting day).",
               ]}
             />
           )}
@@ -253,11 +305,18 @@ export default function MarketComparisonPage({ farmerCase, onProceedNext, t }) {
             </div>
           ) : (
             <>
-              <p className="field-help" style={{ marginBottom: "8px" }}>
-                {t.markets.selectMarketPrompt}
-              </p>
+              <div className="row-between" style={{ marginBottom: "8px" }}>
+                <p className="field-help" style={{ margin: 0 }}>
+                  {t.markets.selectMarketPrompt}
+                </p>
+                {inactiveMarkets.length > 0 && (
+                  <span className="muted" style={{ fontSize: "0.8rem" }}>
+                    Showing {visibleGridMarkets.length} active mandis ({inactiveMarkets.length} stopped/legacy mandis tucked below)
+                  </span>
+                )}
+              </div>
               <div className="market-grid">
-                {markets.map((market) => (
+                {visibleGridMarkets.map((market) => (
                   <MarketCard
                     key={market.market_id}
                     market={market}
@@ -269,6 +328,30 @@ export default function MarketComparisonPage({ farmerCase, onProceedNext, t }) {
                   />
                 ))}
               </div>
+
+              {inactiveMarkets.length > 0 && (
+                <details className="card" style={{ padding: "12px 16px" }}>
+                  <summary style={{ cursor: "pointer", fontWeight: 600, fontSize: "0.88rem" }}>
+                    Historical / inactive mandis ({inactiveMarkets.length} mandis last reported 30–500+ days ago)
+                  </summary>
+                  <p className="field-help" style={{ marginBottom: "10px" }}>
+                    These markets either switched names to APMC spellings in late 2025 or stopped submitting Tomato quotes to AGMARKNET.
+                  </p>
+                  <div className="market-grid" style={{ marginBottom: 0 }}>
+                    {inactiveMarkets.map((market) => (
+                      <MarketCard
+                        key={market.market_id}
+                        market={market}
+                        selected={market.market_id === selectedMarketId}
+                        onSelect={setSelectedMarketId}
+                        t={t}
+                        farmerVariety={varietyFilter}
+                        farmerGrade={farmerCase?.grade}
+                      />
+                    ))}
+                  </div>
+                </details>
+              )}
 
               {selectedMarketTrend && (
                 <div className="card">
@@ -484,7 +567,7 @@ export default function MarketComparisonPage({ farmerCase, onProceedNext, t }) {
                 </div>
               </div>
 
-              <button type="button" className="btn btn-primary" onClick={onProceedNext}>
+              <button type="button" className="btn btn-primary btn-block" onClick={onProceedNext}>
                 {t.markets.nextStepBtn}
               </button>
             </>

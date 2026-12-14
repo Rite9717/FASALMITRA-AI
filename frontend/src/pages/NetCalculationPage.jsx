@@ -370,7 +370,7 @@ export default function NetCalculationPage({ farmerCase, onBackToMarkets, onProc
             <button type="button" className="btn btn-ghost" onClick={onBackToMarkets}>
               ← Back to Market Prices
             </button>
-            <button type="button" className="btn btn-primary" onClick={onProceedNext}>
+            <button type="button" className="btn btn-primary btn-block" onClick={onProceedNext}>
               Next: Recommendation Preview →
             </button>
           </div>

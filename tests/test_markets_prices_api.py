@@ -325,7 +325,7 @@ class CanonicalDatasetSmokeTests(unittest.TestCase):
         self.assertEqual(prices_resp.status_code, 200)
         pbody = prices_resp.json()
         self.assertTrue(pbody["data_available"])
-        self.assertEqual(pbody["latest_report_date"], "2026-11-24")
+        self.assertGreaterEqual(pbody["latest_report_date"], "2026-11-24")
         self.assertEqual(pbody["price_unit"], "Rs/Quintal")
         self.assertEqual(pbody["display_unit"], "Rs/kg")
 

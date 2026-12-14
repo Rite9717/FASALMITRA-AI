@@ -1,0 +1,23 @@
+services:
+  fasalmitra:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ghcr.io/rite9717/fasalmitra-ai:latest
+    container_name: fasalmitra-ai
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_ENV: production
+      APP_PORT: 8000
+      AUTO_PRICE_SYNC_ON_STARTUP: "true"
+      DECISIONS_STORE_PATH: /app/data/interim/saved_decisions.json
+    volumes:
+      - fasalmitra_decisions:/app/data/interim
+    restart: unless-stopped
+
+volumes:
+  fasalmitra_decisions:
