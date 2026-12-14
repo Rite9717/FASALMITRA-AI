@@ -432,6 +432,7 @@ export default function VoiceAgentPage({
   };
 
   const isLiveConnected = liveCall.status === "connected";
+  const anyCaptured = Object.values(captured).some(Boolean);
   const renderSlotVal = (isCaptured, formattedValue) => {
     if (!isCaptured) {
       return <span className="muted">{isLiveConnected ? "Waiting..." : "—"}</span>;
