@@ -250,10 +250,32 @@ def _lookup_latest_market_quote(
 
     matched_note: str | None = None
     if variety and variety.strip() and variety.strip().lower() != "all":
+        all_sub = sub
         var_sub = sub[sub["variety"].fillna("").str.lower() == variety.strip().lower()]
-        if var_sub.empty:
-            return canon_id, display_name, None, None, f"Variety '{variety}' not found in {display_name}."
-        sub = var_sub
+        all_latest_date = all_sub["report_date"].max()
+        var_latest_date = var_sub["report_date"].max() if not var_sub.empty else None
+        stale_gap = (
+            var_latest_date is not None
+            and all_latest_date is not None
+            and (all_latest_date - var_latest_date).days > 30
+        )
+        if var_sub.empty or stale_gap:
+            general_tomato = all_sub[all_sub["variety"].fillna("").str.lower() == "tomato"]
+            fallback_sub = general_tomato if not general_tomato.empty else all_sub
+            fb_latest = fallback_sub["report_date"].max()
+            sub = fallback_sub
+            if var_sub.empty:
+                matched_note = (
+                    f"No separate '{variety}' rows reported for {display_name}; "
+                    f"using latest general {sub.sort_values('report_date').iloc[-1]['variety']} quote ({fb_latest})."
+                )
+            else:
+                matched_note = (
+                    f"Latest '{variety}' row in {display_name} is from {var_latest_date}; "
+                    f"using fresher general {sub.sort_values('report_date').iloc[-1]['variety']} quote ({fb_latest})."
+                )
+        else:
+            sub = var_sub
 
     if grade and grade.strip() and grade.strip().lower() != "all":
         grade_sub = sub[sub["grade"].fillna("").str.lower() == grade.strip().lower()]

@@ -14,7 +14,11 @@ function forecastBadgeInfo(status) {
 
 export default function MarketComparisonPage({ farmerCase, onProceedNext, t }) {
   const [varietyFilter, setVarietyFilter] = useState(
-    farmerCase?.variety && farmerCase.variety !== "All" ? farmerCase.variety : "Tomato"
+    farmerCase?.variety === "Hybrid"
+      ? "All"
+      : farmerCase?.variety && farmerCase.variety !== "All"
+        ? farmerCase.variety
+        : "All"
   );
   const [marketsState, setMarketsState] = useState({
     loading: true,
@@ -249,6 +253,11 @@ export default function MarketComparisonPage({ farmerCase, onProceedNext, t }) {
               2025, and some mandis (like Malur APMC or Chintamani APMC) have fewer recent reports.
               Delayed series always display their <em>latest report date</em> rather than “live”.
             </p>
+            {farmerCase?.variety === "Hybrid" && varietyFilter === "All" && (
+              <p className="field-help" style={{ marginTop: "6px", color: "var(--primary-dark)" }}>
+                Showing all tomato varieties (AGMARKNET reports recent Kolar prices mostly under general Tomato rather than separate Hybrid rows).
+              </p>
+            )}
           </div>
         </details>
       </div>

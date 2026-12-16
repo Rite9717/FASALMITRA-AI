@@ -51,7 +51,11 @@ function buildRecommendationPayload(farmerCase, lang) {
     quantity_kg: Number(farmerCase.quantity_kg),
     maturity_stage: farmerCase?.maturity_stage || "unknown",
     harvest_date: farmerCase?.harvest_date || undefined,
-    sell_by_date: farmerCase?.sell_by_date || undefined,
+    sell_by_date:
+      farmerCase?.sell_by_date &&
+      (!farmerCase?.harvest_date || farmerCase.sell_by_date >= farmerCase.harvest_date)
+        ? farmerCase.sell_by_date
+        : undefined,
     cash_urgency: farmerCase?.cash_urgency || "tomorrow",
     cash_needed_by: farmerCase?.cash_needed_by || undefined,
     storage_available: Boolean(farmerCase?.storage_available),
@@ -544,7 +548,9 @@ export default function RecommendationPage({
                         <td className="wrap-cell">
                           {opt.feasible
                             ? "Feasible"
-                            : opt.infeasible_reasons?.join("; ") || "Infeasible"}
+                            : opt.action === "wait_1_day"
+                              ? `Not eligible to wait — ${opt.infeasible_reasons?.join("; ") || "Constraint"}`
+                              : opt.infeasible_reasons?.join("; ") || "Infeasible"}
                         </td>
                       </tr>
                     ))}

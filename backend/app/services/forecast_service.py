@@ -131,14 +131,31 @@ def predict_next_day_price(
         )
     ].copy()
 
-    if req.variety and req.variety.strip() and req.variety.strip().lower() != "all":
-        scoped = scoped[scoped["variety"].fillna("").str.lower() == req.variety.strip().lower()]
-
-    if req.grade and req.grade.strip() and req.grade.strip().lower() != "all":
-        scoped = scoped[scoped["grade"].fillna("").str.lower() == req.grade.strip().lower()]
-
     if req.as_of_date is not None:
         scoped = scoped[scoped["report_date"] <= req.as_of_date]
+
+    all_variety_scoped = scoped.copy()
+    variety_fallback_warning: str | None = None
+    if req.variety and req.variety.strip() and req.variety.strip().lower() != "all":
+        var_scoped = scoped[scoped["variety"].fillna("").str.lower() == req.variety.strip().lower()]
+        if len(var_scoped) >= 15:
+            scoped = var_scoped
+        elif not all_variety_scoped.empty:
+            general_tomato = all_variety_scoped[
+                all_variety_scoped["variety"].fillna("").str.lower() == "tomato"
+            ]
+            scoped = general_tomato if not general_tomato.empty else all_variety_scoped
+            variety_fallback_warning = (
+                f"Insufficient recent '{req.variety}' series in {display_name}; "
+                "using general Tomato series for D+1 estimate."
+            )
+        else:
+            scoped = var_scoped
+
+    if req.grade and req.grade.strip() and req.grade.strip().lower() != "all":
+        grade_scoped = scoped[scoped["grade"].fillna("").str.lower() == req.grade.strip().lower()]
+        if not grade_scoped.empty:
+            scoped = grade_scoped
 
     def _unavailable(
         reason: str,
@@ -200,7 +217,7 @@ def predict_next_day_price(
     last_date: dt.date = series_df["report_date"].max()
     selected_variety = str(top_series["variety"])
     selected_grade = str(top_series["grade"])
-    warnings: list[str] = []
+    warnings: list[str] = [variety_fallback_warning] if variety_fallback_warning else []
 
     if len(series_stats) > 1:
         warnings.append(

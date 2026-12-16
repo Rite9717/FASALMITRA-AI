@@ -11,6 +11,7 @@ from backend.app.core.config import Settings
 from backend.app.schemas.common import FreshnessInfo, SourceMetadata
 from backend.app.schemas.market import MarketDataQuality, MarketsResponse, MarketSummary
 from backend.app.schemas.price import PriceObservation, PricesResponse
+from backend.app.services.aliases import build_raw_to_canonical_map, resolve_canonical_market
 from backend.app.services.freshness import calculate_freshness
 
 DISPLAY_PRICE_UNIT = "Rs/kg"
@@ -165,14 +166,34 @@ def list_markets(
                 markets=[],
             )
 
+    alias_map = build_raw_to_canonical_map()
+
+    def _row_canonical(row: pd.Series) -> tuple[str, str]:
+        mid = str(row.get("market_id") or "").strip()
+        mname = str(row.get("market") or "").strip()
+        for candidate in (mid, mname):
+            rec = alias_map.get(candidate.lower())
+            if rec is not None:
+                return rec.canonical_market_id, rec.canonical_display_name
+        return (mid.upper() or make_canonical_fallback(mname)), (mname or mid)
+
+    def make_canonical_fallback(name: str) -> str:
+        return name.strip().upper().replace(" ", "_")
+
+    filtered = filtered.copy()
+    canon_pairs = filtered.apply(_row_canonical, axis=1)
+    filtered["_canon_id"] = [p[0] for p in canon_pairs]
+    filtered["_canon_name"] = [p[1] for p in canon_pairs]
+
     summaries: list[MarketSummary] = []
-    for market_id, group in filtered.groupby("market_id", sort=False):
+    for market_id, group in filtered.groupby("_canon_id", sort=False):
         valid_dates = group["report_date"].dropna()
         if valid_dates.empty:
             continue
         latest_date = valid_dates.max()
         latest_rows = group[group["report_date"] == latest_date]
         rep_row = _select_representative_latest_row(latest_rows)
+        canon_display_name = str(rep_row["_canon_name"])
 
         varieties_in_market = _sorted_unique_strings(group["variety"])
         grades_in_market = _sorted_unique_strings(group["grade"])
@@ -216,7 +237,7 @@ def list_markets(
         summaries.append(
             MarketSummary(
                 market_id=str(market_id),
-                display_name=str(rep_row["market"]),
+                display_name=canon_display_name,
                 state=str(rep_row["state"]),
                 district=str(rep_row["district"]),
                 commodity=str(rep_row["commodity"]),
@@ -306,19 +327,41 @@ def get_market_prices(
     if df.empty:
         raise MarketNotFoundError(market_id, [])
 
+    alias_map = build_raw_to_canonical_map()
     market_key = market_id.strip().lower()
+    if market_key in alias_map:
+        canon_id = alias_map[market_key].canonical_market_id
+        canon_display_name = alias_map[market_key].canonical_display_name
+        matching_ids = {
+            rec.raw_market_id.lower()
+            for rec in alias_map.values()
+            if rec.canonical_market_id == canon_id
+        }
+        matching_ids.update(
+            rec.raw_market_name.lower()
+            for rec in alias_map.values()
+            if rec.canonical_market_id == canon_id
+        )
+        matching_ids.add(canon_id.lower())
+        matching_ids.add(canon_display_name.lower())
+    else:
+        canon_id, canon_display_name = resolve_canonical_market(market_id)
+        matching_ids = {market_key, canon_id.lower()}
+
     market_rows = df[
-        (df["market_id"].str.lower() == market_key)
-        | (df["market"].str.lower() == market_key)
-        | (df["market_raw"].str.lower() == market_key)
+        df["market_id"].str.lower().isin(matching_ids)
+        | df["market"].str.lower().isin(matching_ids)
+        | df["market_raw"].str.lower().isin(matching_ids)
     ]
 
     if market_rows.empty:
         available = sorted(df["market_id"].dropna().unique().tolist())
         raise MarketNotFoundError(market_id, available)
 
-    resolved_market_id = str(market_rows.iloc[0]["market_id"])
-    resolved_market_name = str(market_rows.iloc[0]["market"])
+    resolved_market_id = canon_id if market_key in alias_map else str(market_rows.iloc[0]["market_id"])
+    resolved_market_name = (
+        canon_display_name if market_key in alias_map else str(market_rows.iloc[0]["market"])
+    )
     price_unit = str(market_rows.iloc[0]["price_unit"])
 
     scoped = market_rows[

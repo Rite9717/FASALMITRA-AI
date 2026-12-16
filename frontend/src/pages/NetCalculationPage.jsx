@@ -74,7 +74,11 @@ export default function NetCalculationPage({
         grade: farmerCase?.grade && farmerCase.grade !== "All" ? farmerCase.grade : "Local",
         quantity_kg: Number(farmerCase.quantity_kg),
         harvest_date: farmerCase?.harvest_date || undefined,
-        sell_by_date: farmerCase?.sell_by_date || undefined,
+        sell_by_date:
+          farmerCase?.sell_by_date &&
+          (!farmerCase?.harvest_date || farmerCase.sell_by_date >= farmerCase.harvest_date)
+            ? farmerCase.sell_by_date
+            : undefined,
         cash_urgency: farmerCase?.cash_urgency || "tomorrow",
         storage_available: Boolean(farmerCase?.storage_available),
         storage_temp_verified: Boolean(farmerCase?.storage_temp_verified),
