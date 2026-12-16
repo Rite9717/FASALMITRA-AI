@@ -9,7 +9,10 @@ import {
   HomeIcon,
   MicIcon,
 } from "./components/Icons";
-import { SAMPLE_FARMER_CASE } from "./data/sampleFarmerCase";
+import {
+  createEmptyFarmerCase,
+  EMPTY_VOICE_SLOTS,
+} from "./data/sampleFarmerCase";
 import { SUPPORTED_LANGUAGES, TRANSLATIONS } from "./i18n/translations";
 import ChatPage from "./pages/ChatPage";
 import IntakePage from "./pages/IntakePage";
@@ -17,18 +20,26 @@ import MarketComparisonPage from "./pages/MarketComparisonPage";
 import NetCalculationPage from "./pages/NetCalculationPage";
 import RecommendationPage from "./pages/RecommendationPage";
 import SavedDecisionsPage from "./pages/SavedDecisionsPage";
-import VoiceAgentPage from "./pages/VoiceAgentPage";
+import VoiceAgentPage, {
+  EMPTY_CAPTURED,
+  INITIAL_CALL_PROMPT,
+} from "./pages/VoiceAgentPage";
 import WelcomePage from "./pages/WelcomePage";
 
 export default function App() {
   const [lang, setLang] = useState("en");
   const [step, setStep] = useState("welcome");
-  const [formState, setFormState] = useState({ ...SAMPLE_FARMER_CASE });
-  const [confirmedCase, setConfirmedCase] = useState({
-    ...SAMPLE_FARMER_CASE,
-    quantity_kg: 2000,
-  });
+  const [formState, setFormState] = useState(() => createEmptyFarmerCase());
+  const [confirmedCase, setConfirmedCase] = useState(null);
   const [latestRecommendation, setLatestRecommendation] = useState(null);
+  const [voiceSession, setVoiceSession] = useState(() => ({
+    slots: { ...EMPTY_VOICE_SLOTS },
+    captured: { ...EMPTY_CAPTURED },
+    callLang: "en",
+    backendSynced: false,
+    syncedAdvice: null,
+    messages: [{ role: "agent", text: INITIAL_CALL_PROMPT.en }],
+  }));
 
   const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
 
@@ -38,6 +49,7 @@ export default function App() {
   };
 
   const handleVoiceCompleted = (builtCase) => {
+    if (!builtCase) return;
     setFormState(builtCase);
     setConfirmedCase(builtCase);
   };
@@ -122,6 +134,8 @@ export default function App() {
           lang={lang}
           onChangeLang={setLang}
           t={t}
+          voiceSession={voiceSession}
+          setVoiceSession={setVoiceSession}
           onVoiceCompleted={handleVoiceCompleted}
           onGoMarkets={() => setStep("markets")}
           onGoAdvice={() => setStep("recommendation")}
@@ -151,6 +165,8 @@ export default function App() {
           farmerCase={confirmedCase}
           onBackToMarkets={() => setStep("markets")}
           onProceedNext={() => setStep("recommendation")}
+          onGoVoice={() => setStep("voice")}
+          onGoIntake={() => setStep("intake")}
         />
       )}
 
@@ -160,6 +176,7 @@ export default function App() {
           lang={lang}
           onBackToCalculation={() => setStep("calculation")}
           onEditInputs={() => setStep("intake")}
+          onGoVoice={() => setStep("voice")}
           onRecommendationLoaded={setLatestRecommendation}
           onOpenChat={() => setStep("chat")}
           onOpenSaved={() => setStep("saved")}

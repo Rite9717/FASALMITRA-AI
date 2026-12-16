@@ -73,7 +73,7 @@ export default function ChatPage({
           district: farmerCase?.district || "Kolar",
           commodity: farmerCase?.commodity || "Tomato",
           variety: farmerCase?.variety || "Tomato",
-          quantity_kg: farmerCase?.quantity_kg || 2000,
+          ...(farmerCase?.quantity_kg ? { quantity_kg: Number(farmerCase.quantity_kg) } : {}),
         },
       });
       setMessages((prev) => [
@@ -110,7 +110,7 @@ export default function ChatPage({
             </h2>
             <p className="field-help" style={{ marginTop: "2px" }}>
               {bestOpt
-                ? `Context active: ${bestOpt.display_name} (${bestOpt.action === "sell_now" ? "Sell Today" : "Wait 1 Day"}) • ${Number(farmerCase?.quantity_kg || 2000).toLocaleString()} kg`
+                ? `Context active: ${bestOpt.display_name} (${bestOpt.action === "sell_now" ? "Sell Today" : "Wait 1 Day"})${farmerCase?.quantity_kg ? ` • ${Number(farmerCase.quantity_kg).toLocaleString()} kg` : ""}`
                 : "Ask general questions about FasalMitra AI, Kolar mandis, or how decisions are calculated."}
             </p>
           </div>

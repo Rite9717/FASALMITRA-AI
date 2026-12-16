@@ -1,21 +1,40 @@
 import React, { useEffect, useState } from "react";
 import WarningBanner from "../components/WarningBanner";
-import { CANDIDATE_MARKETS } from "../data/sampleFarmerCase";
+import { CANDIDATE_MARKETS, MARKET_DISPLAY_MAP } from "../data/sampleFarmerCase";
 import { postOptimise } from "../services/api";
 
 function buildInitialMarketCosts(farmerCase) {
   const quoteMap = new Map(
     (farmerCase?.transport_quotes || []).map((q) => [q.market_id, q])
   );
+  const marketList = [...CANDIDATE_MARKETS];
+  const knownIds = new Set(marketList.map((m) => m.market_id));
+  for (const q of farmerCase?.transport_quotes || []) {
+    if (q?.market_id && !knownIds.has(q.market_id)) {
+      knownIds.add(q.market_id);
+      marketList.push({
+        market_id: q.market_id,
+        display_name: q.display_name || MARKET_DISPLAY_MAP[q.market_id] || q.market_id,
+      });
+    }
+  }
+  if (farmerCase?.target_market_id && !knownIds.has(farmerCase.target_market_id)) {
+    marketList.push({
+      market_id: farmerCase.target_market_id,
+      display_name:
+        MARKET_DISPLAY_MAP[farmerCase.target_market_id] || farmerCase.target_market_id,
+    });
+  }
+
   const feesKnown =
     Boolean(farmerCase?.handling_fees_known) &&
     farmerCase?.handling_fees_rs !== "" &&
     farmerCase?.handling_fees_rs !== null &&
     farmerCase?.handling_fees_rs !== undefined;
 
-  return CANDIDATE_MARKETS.map((m) => {
+  return marketList.map((m) => {
     const q = quoteMap.get(m.market_id);
-    const hasQuote = q && q.amount_rs !== "" && q.amount_rs !== undefined;
+    const hasQuote = q && q.amount_rs !== "" && q.amount_rs !== null && q.amount_rs !== undefined;
     return {
       market_id: m.market_id,
       display_name: m.display_name,
@@ -29,11 +48,22 @@ function buildInitialMarketCosts(farmerCase) {
   });
 }
 
-export default function NetCalculationPage({ farmerCase, onBackToMarkets, onProceedNext }) {
+export default function NetCalculationPage({
+  farmerCase,
+  onBackToMarkets,
+  onProceedNext,
+  onGoVoice,
+  onGoIntake,
+}) {
+  const hasRealLot = Boolean(farmerCase && Number(farmerCase.quantity_kg) > 0);
   const [marketCosts, setMarketCosts] = useState(() => buildInitialMarketCosts(farmerCase));
-  const [resultState, setResultState] = useState({ loading: true, error: null, data: null });
+  const [resultState, setResultState] = useState({ loading: hasRealLot, error: null, data: null });
 
   const runOptimisation = async (costsList = marketCosts) => {
+    if (!hasRealLot) {
+      setResultState({ loading: false, error: null, data: null });
+      return;
+    }
     setResultState({ loading: true, error: null, data: null });
     try {
       const payload = {
@@ -42,7 +72,7 @@ export default function NetCalculationPage({ farmerCase, onBackToMarkets, onProc
         commodity: farmerCase?.commodity || "Tomato",
         variety: farmerCase?.variety && farmerCase.variety !== "All" ? farmerCase.variety : "Tomato",
         grade: farmerCase?.grade && farmerCase.grade !== "All" ? farmerCase.grade : "Local",
-        quantity_kg: farmerCase?.quantity_kg || 2000,
+        quantity_kg: Number(farmerCase.quantity_kg),
         harvest_date: farmerCase?.harvest_date || undefined,
         sell_by_date: farmerCase?.sell_by_date || undefined,
         cash_urgency: farmerCase?.cash_urgency || "tomorrow",
@@ -99,6 +129,36 @@ export default function NetCalculationPage({ farmerCase, onBackToMarkets, onProc
     );
   };
 
+  if (!hasRealLot) {
+    return (
+      <div className="card">
+        <h2>Net-Realisation Calculator</h2>
+        <WarningBanner
+          variant="warn"
+          title="No harvest lot entered yet"
+          messages={[
+            "Talk to the Voice Agent or complete Step 1 (Crop & Costs) so we calculate with your real quantity and transport quote instead of demo numbers.",
+          ]}
+        />
+        <div className="grid-2" style={{ marginTop: "12px" }}>
+          <button type="button" className="btn btn-primary" onClick={onGoVoice}>
+            Talk to Voice Agent
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={onGoIntake}>
+            Fill Step 1 Form
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const verifiedTransportQuotes = marketCosts.filter(
+    (mc) =>
+      mc.transport_source !== "unknown" &&
+      mc.transport_source !== "no_vehicle" &&
+      mc.transport_cost_rs !== ""
+  );
+
   return (
     <div>
       <div className="card">
@@ -106,8 +166,19 @@ export default function NetCalculationPage({ farmerCase, onBackToMarkets, onProc
           <div>
             <h2 style={{ margin: 0 }}>Net-Realisation Calculator</h2>
             <p className="field-help">
-              Quantity: <strong>{(farmerCase?.quantity_kg || 2000).toLocaleString()} kg</strong> •
-              Unknown costs stay flagged as <em>not verified</em> (never silently set to ₹0).
+              Quantity: <strong>{Number(farmerCase.quantity_kg).toLocaleString()} kg</strong>
+              {verifiedTransportQuotes.length > 0 && (
+                <>
+                  {" "}
+                  • Quoted Transport:{" "}
+                  <strong>
+                    {verifiedTransportQuotes
+                      .map((q) => `${q.display_name}: ₹${Number(q.transport_cost_rs).toLocaleString()}`)
+                      .join(", ")}
+                  </strong>
+                </>
+              )}
+              {" "}• Unquoted mandis stay marked <em>not verified</em> (never silently set to ₹0).
             </p>
           </div>
           <button

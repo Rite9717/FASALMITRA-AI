@@ -48,7 +48,7 @@ function buildRecommendationPayload(farmerCase, lang) {
       farmerCase?.grade && farmerCase.grade !== "All"
         ? farmerCase.grade
         : "Local",
-    quantity_kg: Number(farmerCase?.quantity_kg || 2000),
+    quantity_kg: Number(farmerCase.quantity_kg),
     maturity_stage: farmerCase?.maturity_stage || "unknown",
     harvest_date: farmerCase?.harvest_date || undefined,
     sell_by_date: farmerCase?.sell_by_date || undefined,
@@ -81,11 +81,13 @@ export default function RecommendationPage({
   lang = "en",
   onBackToCalculation,
   onEditInputs,
+  onGoVoice,
   onRecommendationLoaded,
   onOpenChat,
   onOpenSaved,
 }) {
-  const [state, setState] = useState({ loading: true, error: null, data: null });
+  const hasRealLot = Boolean(farmerCase && Number(farmerCase.quantity_kg) > 0);
+  const [state, setState] = useState({ loading: hasRealLot, error: null, data: null });
   const [showEvidence, setShowEvidence] = useState(false);
   const [farmerApproved, setFarmerApproved] = useState(false);
   const [agentQuestion, setAgentQuestion] = useState("");
@@ -167,6 +169,10 @@ export default function RecommendationPage({
   };
 
   const loadRecommendation = async () => {
+    if (!hasRealLot) {
+      setState({ loading: false, error: null, data: null });
+      return;
+    }
     setState({ loading: true, error: null, data: null });
     setFarmerApproved(false);
     setSaveState({ loading: false, error: null, saved: null });
@@ -194,7 +200,7 @@ export default function RecommendationPage({
         commodity: farmerCase?.commodity || "Tomato",
         variety: farmerCase?.variety || "Tomato",
         grade: farmerCase?.grade || "Local",
-        quantity_kg: Number(farmerCase?.quantity_kg || 2000),
+        quantity_kg: Number(farmerCase.quantity_kg),
         recommended_market: bestOpt?.display_name || farmerCase?.target_market_id || "Kolar APMC",
         recommended_action: bestOpt?.action || "sell_now",
         price_report_date: bestOpt?.price_report_date || null,
@@ -237,9 +243,13 @@ export default function RecommendationPage({
   };
 
   useEffect(() => {
+    if (!hasRealLot) {
+      setState({ loading: false, error: null, data: null });
+      return;
+    }
     loadRecommendation();
     loadServices();
-  }, [farmerCase, lang]);
+  }, [farmerCase, lang, hasRealLot]);
 
   const handleOpenQuote = (opt) => {
     setSelectedContact(opt);
@@ -266,7 +276,7 @@ export default function RecommendationPage({
             : "Tomato",
         grade:
           farmerCase?.grade && farmerCase.grade !== "All" ? farmerCase.grade : "Local",
-        quantity_kg: Number(farmerCase?.quantity_kg || 2000),
+        quantity_kg: Number(farmerCase.quantity_kg),
         preferred_date: best?.target_date || undefined,
         farmer_consent: true,
         share_farmer_phone: Boolean(shareFarmerPhone && farmerPhone.trim()),
@@ -290,6 +300,29 @@ export default function RecommendationPage({
   const rec = state.data;
   const best = rec?.recommended_option;
   const bd = rec?.calculation_breakdown;
+
+  if (!hasRealLot) {
+    return (
+      <div className="card">
+        <h2>Decision &amp; Explainable Advice</h2>
+        <WarningBanner
+          variant="warn"
+          title="No harvest lot entered yet"
+          messages={[
+            "Talk to the Voice Agent or complete Step 1 (Crop & Costs) so advice uses your real harvest quantity and transport cost instead of demo data.",
+          ]}
+        />
+        <div className="grid-2" style={{ marginTop: "12px" }}>
+          <button type="button" className="btn btn-primary" onClick={onGoVoice}>
+            Talk to Voice Agent
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={onEditInputs}>
+            Fill Step 1 Form
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="card">
@@ -713,7 +746,7 @@ export default function RecommendationPage({
                 <p style={{ fontSize: "0.84rem", margin: "6px 0" }}>
                   <strong>Details to share:</strong>{" "}
                   {farmerCase?.commodity || "Tomato"} ({farmerCase?.variety || "Tomato"},{" "}
-                  {farmerCase?.grade || "Local"}) — {Number(farmerCase?.quantity_kg || 2000)} kg
+                  {farmerCase?.grade || "Local"}) — {Number(farmerCase.quantity_kg)} kg
                   → Target market: {best?.display_name || farmerCase?.target_market_id || "KOLAR_APMC"}
                   {best?.target_date ? ` on ${best.target_date}` : ""}
                 </p>

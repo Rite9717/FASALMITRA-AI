@@ -65,3 +65,63 @@ export const CANDIDATE_MARKETS = [
   { market_id: "MULBAGAL_APMC", display_name: "Mulbagal APMC" },
   { market_id: "SRINIVASAPUR_APMC", display_name: "Srinivasapur APMC" },
 ];
+
+export const MARKET_DISPLAY_MAP = {
+  KOLAR_APMC: "Kolar APMC",
+  BANGARPET_APMC: "Bangarpet APMC",
+  SRINIVASAPUR_APMC: "Srinivasapur APMC",
+  MULBAGAL_APMC: "Mulbagal APMC",
+  MALUR_APMC: "Malur APMC",
+  CHINTAMANI_APMC: "Chintamani APMC",
+  CHICKKABALLAPURA_APMC: "Chickkaballapura APMC",
+  GOWRIBIDANOOR_APMC: "Gowribidanoor APMC",
+  BHAGEPALLI_APMC: "Bhagepalli APMC",
+};
+
+export const EMPTY_VOICE_SLOTS = {
+  market_id: null,
+  variety: null,
+  grade: null,
+  quantity_kg: null,
+  maturity_stage: null,
+  cash_urgency: null,
+  storage_available: null,
+  transport_cost_rs: null,
+};
+
+export function createEmptyFarmerCase() {
+  const today = new Date().toISOString().slice(0, 10);
+  return {
+    isDemoData: false,
+    farmer_alias: "",
+    village_area: "",
+    request_id: "",
+    district: "Kolar",
+    state: "Karnataka",
+    commodity: "Tomato",
+    variety: "Tomato",
+    grade: "Local",
+    target_market_id: "",
+    quantityValue: "",
+    quantityUnit: "kg",
+    kgPerCrate: "",
+    quantity_kg: null,
+    maturity_stage: "unknown",
+    harvest_date: today,
+    sell_by_date: today,
+    cash_urgency: "tomorrow",
+    cash_needed_by: today,
+    storage_available: false,
+    storage_temp_c: "",
+    storage_temp_verified: false,
+    transport_quotes: CANDIDATE_MARKETS.map((m) => ({
+      market_id: m.market_id,
+      display_name: m.display_name,
+      amount_rs: "",
+      source: "unknown",
+    })),
+    handling_fees_known: false,
+    handling_fees_rs: "",
+    unknown_costs: ["commission", "market_fee"],
+  };
+}

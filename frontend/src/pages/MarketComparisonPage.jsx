@@ -203,8 +203,10 @@ export default function MarketComparisonPage({ farmerCase, onProceedNext, t }) {
                 <span>{t.markets.heading}</span>
               </h2>
               <p className="field-help">
-                {farmerCase?.district || "Kolar"}, {farmerCase?.commodity || "Tomato"} •{" "}
-                {farmerCase?.quantity_kg ? `${farmerCase.quantity_kg.toLocaleString()} kg` : "2,000 kg"}
+                {farmerCase?.district || "Kolar"}, {farmerCase?.commodity || "Tomato"}
+                {farmerCase?.quantity_kg
+                  ? ` • ${Number(farmerCase.quantity_kg).toLocaleString()} kg`
+                  : " • Quantity not entered yet"}
               </p>
             </div>
             <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>

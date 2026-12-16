@@ -50,3 +50,39 @@ test("extracts mandi, variety, hindi number qty, maturity, storage, urgency, and
   assert.equal(captured.cash_urgency, true);
   assert.equal(captured.transport_cost_rs, true);
 });
+
+test("extracts 1500 kg and 1500 rupees transport cleanly even from empty base or single sentence", () => {
+  const emptyBase = {
+    market_id: null,
+    variety: null,
+    grade: null,
+    quantity_kg: null,
+    maturity_stage: null,
+    cash_urgency: null,
+    storage_available: null,
+    transport_cost_rs: null,
+  };
+
+  const multiTurn = [
+    { role: "agent", text: "Which mandi near Kolar are you planning to visit?" },
+    { role: "user", text: "Kolar" },
+    { role: "agent", text: "How many kilograms of tomatoes do you have to sell?" },
+    { role: "user", text: "I have 1500 kgs of tomato available to sell" },
+    { role: "agent", text: "What will your lorry fare be?" },
+    { role: "user", text: "transport cost of around 1500 rupees" },
+  ];
+  const res1 = extractLiveSlotsFromTranscript(multiTurn, emptyBase, "en");
+  assert.equal(res1.slots.market_id, "KOLAR_APMC");
+  assert.equal(res1.slots.quantity_kg, 1500);
+  assert.equal(res1.slots.transport_cost_rs, 1500);
+  assert.equal(res1.captured.quantity_kg, true);
+  assert.equal(res1.captured.transport_cost_rs, true);
+
+  const singleTurn = [
+    { role: "user", text: "1500 kg of tomato at Bangarpet and transport cost around 1500 rupees" },
+  ];
+  const res2 = extractLiveSlotsFromTranscript(singleTurn, emptyBase, "en");
+  assert.equal(res2.slots.market_id, "BANGARPET_APMC");
+  assert.equal(res2.slots.quantity_kg, 1500);
+  assert.equal(res2.slots.transport_cost_rs, 1500);
+});

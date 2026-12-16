@@ -10,7 +10,8 @@ const MARKET_PATTERNS = [
   { id: "KOLAR_APMC", patterns: ["kolar", "कोलार", "ಕೋಲಾರ"] },
 ];
 
-const HINDI_NUMBER_WORDS = {
+const NUMBER_WORDS = {
+  // Hindi
   एक: 1,
   दो: 2,
   तीन: 3,
@@ -35,6 +36,36 @@ const HINDI_NUMBER_WORDS = {
   सौ: 100,
   हजार: 1000,
   हज़ार: 1000,
+  // English
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+  thirteen: 13,
+  fourteen: 14,
+  fifteen: 15,
+  sixteen: 16,
+  seventeen: 17,
+  eighteen: 18,
+  nineteen: 19,
+  twenty: 20,
+  thirty: 30,
+  forty: 40,
+  fifty: 50,
+  sixty: 60,
+  seventy: 70,
+  eighty: 80,
+  ninety: 90,
+  hundred: 100,
+  thousand: 1000,
 };
 
 function parseLooseNumber(text) {
@@ -42,12 +73,17 @@ function parseLooseNumber(text) {
   if (digitMatch) {
     return Number(digitMatch[1]);
   }
-  const tokens = text.trim().split(/\s+/);
+  const tokens = text
+    .toLowerCase()
+    .replace(/[-]/g, " ")
+    .trim()
+    .split(/\s+/);
   let total = 0;
   let current = 0;
   let matched = false;
-  for (const tok of tokens) {
-    const val = HINDI_NUMBER_WORDS[tok];
+  for (const rawTok of tokens) {
+    const tok = rawTok.replace(/[.,!?]/g, "");
+    const val = NUMBER_WORDS[tok];
     if (!val) continue;
     matched = true;
     if (val === 100 || val === 1000) {
@@ -62,6 +98,25 @@ function parseLooseNumber(text) {
   }
   const result = total + current;
   return matched && result > 0 ? result : null;
+}
+
+function extractUnitAnchoredNumber(text, unitRegexBefore, unitRegexAfter) {
+  const clean = text.replace(/,/g, "");
+  if (unitRegexAfter) {
+    const afterMatch = clean.match(unitRegexAfter);
+    if (afterMatch && afterMatch[1]) {
+      const n = parseLooseNumber(afterMatch[1]);
+      if (n !== null) return n;
+    }
+  }
+  if (unitRegexBefore) {
+    const beforeMatch = clean.match(unitRegexBefore);
+    if (beforeMatch && beforeMatch[1]) {
+      const n = parseLooseNumber(beforeMatch[1]);
+      if (n !== null) return n;
+    }
+  }
+  return null;
 }
 
 function detectAgentTopic(agentText) {
@@ -126,10 +181,21 @@ function detectAgentTopic(agentText) {
   if (
     lower.includes("transport") ||
     lower.includes("lorry") ||
+    lower.includes("tempo") ||
+    lower.includes("vehicle") ||
+    lower.includes("fare") ||
+    lower.includes("cartage") ||
+    lower.includes("shipping") ||
+    lower.includes("delivery cost") ||
+    lower.includes("travel cost") ||
+    lower.includes("गाड़ी") ||
+    lower.includes("टेम्पो") ||
     lower.includes("परिवहन") ||
     lower.includes("भाड़ा") ||
     lower.includes("किराया") ||
     lower.includes("खर्च") ||
+    lower.includes("ಬಾಡಿಗೆ") ||
+    lower.includes("ವೆಚ್ಚ") ||
     lower.includes("ಸಾಗಣೆ")
   ) {
     return "transport";
@@ -244,7 +310,7 @@ export function extractLiveSlotsFromTranscript(messages, baseSlots, initialLang 
       captured.maturity_stage = true;
     }
 
-    // 5. Quantity vs Transport numeric extraction
+    // 5. Quantity vs Transport numeric extraction (supports multi-number sentences)
     const hasQtyUnit =
       lower.includes("kg") ||
       lower.includes("kilo") ||
@@ -266,24 +332,45 @@ export function extractLiveSlotsFromTranscript(messages, baseSlots, initialLang 
       lower.includes("रुप") ||
       lower.includes("भाड़") ||
       lower.includes("किराया") ||
+      lower.includes("खर्च") ||
       lower.includes("transport") ||
-      lower.includes("परिवहन");
+      lower.includes("lorry") ||
+      lower.includes("tempo") ||
+      lower.includes("fare") ||
+      lower.includes("गाड़ी");
 
     const num = parseLooseNumber(text);
+    const anchoredQtyNum = hasQtyUnit
+      ? extractUnitAnchoredNumber(
+          text,
+          null,
+          /(\d+(?:\.\d+)?)\s*(?:kgs?|kilos?|kilograms?|quintals?|qtls?|crates?|tons?|किलो|क्विंटल|क्रेट|टन|ಕೆ\.ಜಿ|ಕ್ವಿಂಟಾಲ್|ಕ್ರೇಟ್)/i
+        ) ?? num
+      : null;
+
     if (hasQtyUnit || (activeTopic === "quantity" && num !== null && !hasTransportUnit)) {
-      if (num !== null && num > 0) {
-        let kg = num;
+      const qtyVal = anchoredQtyNum ?? num;
+      if (qtyVal !== null && qtyVal > 0) {
+        let kg = qtyVal;
         if (lower.includes("quintal") || lower.includes("qtl") || lower.includes("क्विंटल") || lower.includes("ಕ್ವಿಂಟಾಲ್")) {
-          kg = num * 100;
+          kg = qtyVal * 100;
         } else if (lower.includes("crate") || lower.includes("क्रेट") || lower.includes("ಕ್ರೇಟ್")) {
-          kg = num * 25;
+          kg = qtyVal * 25;
         } else if (lower.includes("ton") || lower.includes("टन")) {
-          kg = num * 1000;
+          kg = qtyVal * 1000;
         }
         slots.quantity_kg = Math.round(kg);
         captured.quantity_kg = true;
       }
     }
+
+    const anchoredTransportNum = hasTransportUnit
+      ? extractUnitAnchoredNumber(
+          text,
+          /(?:transport|lorry|tempo|fare|cost|rs\.?|₹|rupees?|परिवहन|खर्च|किराया|भाड़ा)[^\d]{0,24}(\d+(?:\.\d+)?)/i,
+          /(\d+(?:\.\d+)?)\s*(?:rs\.?|₹|rupees?|रुपये|रुपए|रुप|ರೂಪಾಯಿ)/i
+        ) ?? (!hasQtyUnit ? num : null)
+      : null;
 
     if (
       activeTopic === "transport" &&
@@ -292,8 +379,9 @@ export function extractLiveSlotsFromTranscript(messages, baseSlots, initialLang 
       slots.transport_cost_rs = null;
       captured.transport_cost_rs = true;
     } else if (hasTransportUnit || (activeTopic === "transport" && num !== null && !hasQtyUnit)) {
-      if (num !== null && num >= 0) {
-        slots.transport_cost_rs = Math.round(num);
+      const tVal = anchoredTransportNum ?? (!hasQtyUnit ? num : null);
+      if (tVal !== null && tVal >= 0) {
+        slots.transport_cost_rs = Math.round(tVal);
         captured.transport_cost_rs = true;
       }
     }
