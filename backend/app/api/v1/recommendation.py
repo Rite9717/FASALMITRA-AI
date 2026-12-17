@@ -61,6 +61,15 @@ def _save_latest_voice_session(
             "cash_urgency": req.cash_urgency,
             "storage_available": bool(req.storage_available),
             "transport_cost_rs": transport_amt,
+            "loading_unloading_rs": req.loading_unloading_rs,
+            "market_fee_rs": req.market_fee_rs,
+            "commission_rate": req.commission_rate,
+            "commission_pct": (
+                round(float(req.commission_rate) * 100.0, 2)
+                if req.commission_rate is not None
+                else None
+            ),
+            "other_known_costs_rs": req.other_known_costs_rs,
             "language": req.language,
         },
         "recommendation_summary": rec.summary,
@@ -82,6 +91,10 @@ def get_voice_advice(
     handling_condition: str = Query(default="normal", description="normal, bruised, or wet"),
     wait_days: int = Query(default=1, ge=0, le=2, description="0=today, 1=tomorrow, 2=day after tomorrow"),
     transport_cost_rs: float | None = Query(default=None, ge=0, description="Estimated transport cost in INR"),
+    loading_unloading_rs: float | None = Query(default=None, ge=0, description="Loading/unloading charges in INR"),
+    market_fee_rs: float | None = Query(default=None, ge=0, description="Mandi/market fee in INR"),
+    commission_pct: float | None = Query(default=None, ge=0, le=100, description="Commission percentage (e.g. 5)"),
+    other_known_costs_rs: float | None = Query(default=None, ge=0, description="Other charges in INR"),
     language: str = Query(default="en", description="Reply language: en, kn, or hi"),
     settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
@@ -122,6 +135,10 @@ def get_voice_advice(
         storage_available=storage_available,
         target_market_id=canon_market,
         transport_quotes=quotes,
+        loading_unloading_rs=loading_unloading_rs,
+        market_fee_rs=market_fee_rs,
+        commission_rate=(commission_pct / 100.0) if commission_pct is not None else None,
+        other_known_costs_rs=other_known_costs_rs,
         language=lang,  # type: ignore[arg-type]
     )
     rec = build_recommendation(

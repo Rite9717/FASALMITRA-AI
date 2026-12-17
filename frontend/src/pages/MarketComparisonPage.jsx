@@ -12,13 +12,22 @@ function forecastBadgeInfo(status) {
   return { cls: "badge badge-stale", label: "FORECAST UNAVAILABLE" };
 }
 
-export default function MarketComparisonPage({ farmerCase, onProceedNext, t }) {
-  const [varietyFilter, setVarietyFilter] = useState(
+export default function MarketComparisonPage({
+  farmerCase,
+  savedUiState = null,
+  onUiStateChange,
+  onProceedNext,
+  onClearForm,
+  t,
+}) {
+  const defaultVariety =
     farmerCase?.variety === "Hybrid"
       ? "All"
       : farmerCase?.variety && farmerCase.variety !== "All"
         ? farmerCase.variety
-        : "All"
+        : "All";
+  const [varietyFilter, setVarietyFilterState] = useState(
+    savedUiState?.varietyFilter || defaultVariety
   );
   const [marketsState, setMarketsState] = useState({
     loading: true,
@@ -29,7 +38,22 @@ export default function MarketComparisonPage({ farmerCase, onProceedNext, t }) {
     loading: false,
     data: null,
   });
-  const [selectedMarketId, setSelectedMarketId] = useState(null);
+  const [selectedMarketId, setSelectedMarketIdState] = useState(
+    savedUiState?.selectedMarketId || null
+  );
+
+  const setVarietyFilter = (val) => {
+    setVarietyFilterState(val);
+    onUiStateChange?.({ varietyFilter: val });
+  };
+
+  const setSelectedMarketId = (updater) => {
+    setSelectedMarketIdState((prev) => {
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      onUiStateChange?.({ selectedMarketId: next });
+      return next;
+    });
+  };
   const [pricesState, setPricesState] = useState({
     loading: false,
     error: null,
@@ -234,6 +258,11 @@ export default function MarketComparisonPage({ farmerCase, onProceedNext, t }) {
                 <RefreshIcon size={15} />
                 <span>{syncingRates ? "Syncing..." : t.markets.refreshBtn}</span>
               </button>
+              {onClearForm && (
+                <button type="button" className="btn btn-ghost" onClick={onClearForm}>
+                  {t.intake.clearFormBtn}
+                </button>
+              )}
             </div>
           </div>
         </div>

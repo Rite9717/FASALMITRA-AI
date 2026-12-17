@@ -97,6 +97,7 @@ export const TRANSLATIONS = {
       confirmHeading: "Confirm Your Details",
       editBtn: "Edit Inputs",
       compareMarketsBtn: "Compare Nearby Mandis →",
+      clearFormBtn: "Clear Form",
     },
     maturityOptions: {
       mature_green: "Mature-Green (firmest)",
@@ -219,6 +220,7 @@ export const TRANSLATIONS = {
       confirmHeading: "ನಿಮ್ಮ ವಿವರಗಳನ್ನು ದೃಢಪಡಿಸಿ",
       editBtn: "ತಿದ್ದುಪಡಿ ಮಾಡಿ",
       compareMarketsBtn: "ಹತ್ತಿರದ ಮಂಡಿ ಬೆಲೆ ನೋಡಿ →",
+      clearFormBtn: "ಫಾರ್ಮ್ ತೆರವುಗೊಳಿಸಿ",
     },
     maturityOptions: {
       mature_green: "ಹಸಿರು-ಪಕ್ವ (Mature-Green)",
@@ -339,6 +341,7 @@ export const TRANSLATIONS = {
       confirmHeading: "अपने विवरण की पुष्टि करें",
       editBtn: "बदलें",
       compareMarketsBtn: "पास की मंडियां देखें →",
+      clearFormBtn: "फ़ॉर्म साफ़ करें",
     },
     maturityOptions: {
       mature_green: "हल्का हरा-पका (Mature-Green)",

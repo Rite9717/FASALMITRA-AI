@@ -86,3 +86,53 @@ test("extracts 1500 kg and 1500 rupees transport cleanly even from empty base or
   assert.equal(res2.slots.quantity_kg, 1500);
   assert.equal(res2.slots.transport_cost_rs, 1500);
 });
+
+test("extracts Hinglish transport, word numbers, loading, market fee, commission, and other charges", () => {
+  const emptyBase = {
+    market_id: null,
+    variety: null,
+    grade: null,
+    quantity_kg: null,
+    maturity_stage: null,
+    cash_urgency: null,
+    storage_available: null,
+    transport_cost_rs: null,
+    loading_unloading_rs: null,
+    market_fee_rs: null,
+    commission_pct: null,
+    other_known_costs_rs: null,
+  };
+
+  const conversation = [
+    { role: "agent", text: "What is your transport charge?" },
+    { role: "user", text: "bhada fifteen hundred rupay hai" },
+    { role: "agent", text: "Any loading or hamali charges?" },
+    { role: "user", text: "loading 300 rupees and market fee 150 rupees" },
+    { role: "agent", text: "What about commission and other charges?" },
+    { role: "user", text: "commission 8 percent and other charges 250 rupees" },
+  ];
+
+  const res = extractLiveSlotsFromTranscript(conversation, emptyBase, "en");
+  assert.equal(res.slots.transport_cost_rs, 1500);
+  assert.equal(res.slots.loading_unloading_rs, 300);
+  assert.equal(res.slots.market_fee_rs, 150);
+  assert.equal(res.slots.commission_pct, 8);
+  assert.equal(res.slots.other_known_costs_rs, 250);
+  assert.equal(res.captured.transport_cost_rs, true);
+  assert.equal(res.captured.loading_unloading_rs, true);
+  assert.equal(res.captured.market_fee_rs, true);
+  assert.equal(res.captured.commission_pct, true);
+  assert.equal(res.captured.other_known_costs_rs, true);
+
+  const combinedTurn = [
+    {
+      role: "user",
+      text: "1200 kg at Kolar, transport is fifteen hundred rupees, loading 200, other charges 100",
+    },
+  ];
+  const resCombined = extractLiveSlotsFromTranscript(combinedTurn, emptyBase, "en");
+  assert.equal(resCombined.slots.quantity_kg, 1200);
+  assert.equal(resCombined.slots.transport_cost_rs, 1500);
+  assert.equal(resCombined.slots.loading_unloading_rs, 200);
+  assert.equal(resCombined.slots.other_known_costs_rs, 100);
+});

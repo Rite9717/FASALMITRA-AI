@@ -393,3 +393,73 @@ class PerishabilityAndRecommendationTests(unittest.TestCase):
             )
             self.assertEqual(r_unk.status_code, 200)
             self.assertTrue(len(r_unk.json()["follow_up_questions"]) >= 1)
+
+    def test_voice_advice_and_recommendation_propagate_all_charges(self) -> None:
+        va_resp = self.client.get(
+            "/api/v1/voice-advice",
+            params={
+                "market_id": "KOLAR_APMC",
+                "variety": "Tomato",
+                "grade": "Local",
+                "quantity_kg": 1500,
+                "maturity_stage": "firm_ripe",
+                "cash_urgency": "today",
+                "storage_available": False,
+                "transport_cost_rs": 1500,
+                "loading_unloading_rs": 300,
+                "market_fee_rs": 150,
+                "commission_pct": 8,
+                "other_known_costs_rs": 250,
+                "language": "en",
+            },
+        )
+        self.assertEqual(va_resp.status_code, 200)
+
+        latest = self.client.get("/api/v1/voice-latest").json()
+        parsed = latest["session"]["parsed_request"]
+        self.assertEqual(parsed["quantity_kg"], 1500.0)
+        self.assertEqual(parsed["transport_cost_rs"], 1500.0)
+        self.assertEqual(parsed["loading_unloading_rs"], 300.0)
+        self.assertEqual(parsed["market_fee_rs"], 150.0)
+        self.assertEqual(parsed["commission_pct"], 8.0)
+        self.assertEqual(parsed["other_known_costs_rs"], 250.0)
+
+        rec_resp = self.client.post(
+            "/api/v1/recommendation",
+            json={
+                "request_id": "charges_propagation_test",
+                "district": "Kolar",
+                "state": "Karnataka",
+                "commodity": "Tomato",
+                "variety": "Tomato",
+                "grade": "Local",
+                "quantity_kg": 1500,
+                "maturity_stage": "firm_ripe",
+                "cash_urgency": "today",
+                "storage_available": False,
+                "target_market_id": "KOLAR_APMC",
+                "transport_quotes": [
+                    {"market_id": "KOLAR_APMC", "amount_rs": 1500, "source": "farmer_quote"},
+                    {"market_id": "BANGARPET_APMC", "amount_rs": 1500, "source": "partner_estimate"},
+                ],
+                "loading_unloading_rs": 300,
+                "market_fee_rs": 150,
+                "commission_rate": 0.08,
+                "other_known_costs_rs": 250,
+                "unknown_costs": [],
+                "language": "en",
+            },
+        )
+        self.assertEqual(rec_resp.status_code, 200)
+        bd = rec_resp.json()["calculation_breakdown"]
+        self.assertEqual(bd["loading_unloading_rs"], 300.0)
+        self.assertEqual(bd["market_fee_rs"], 150.0)
+        self.assertEqual(bd["other_known_costs_rs"], 250.0)
+        expected_total = (
+            (bd["transport_cost_rs"] or 0.0)
+            + bd["loading_unloading_rs"]
+            + bd["market_fee_rs"]
+            + (bd["commission_rs"] or 0.0)
+            + bd["other_known_costs_rs"]
+        )
+        self.assertAlmostEqual(bd["known_deductions_total_rs"], expected_total, places=2)

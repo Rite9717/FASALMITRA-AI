@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ClipboardIcon } from "../components/Icons";
 import {
   KnownOrUnknownCostField,
@@ -9,6 +9,7 @@ import SelectField from "../components/SelectField";
 import TapButtonGroup from "../components/TapButtonGroup";
 import WarningBanner from "../components/WarningBanner";
 import {
+  createEmptyFarmerCase,
   PILOT_CROPS,
   PILOT_DISTRICTS,
   SAMPLE_FARMER_CASE,
@@ -21,9 +22,23 @@ import {
   validateIntakeForm,
 } from "../utils/intakeHelpers";
 
-export default function IntakePage({ formState, setFormState, onConfirmed, t }) {
+export default function IntakePage({
+  formState,
+  setFormState,
+  hasConfirmedCase = false,
+  resetNonce = 0,
+  onSyncConfirmed,
+  onConfirmed,
+  onClearForm,
+  t,
+}) {
   const [errors, setErrors] = useState({});
   const [showSummary, setShowSummary] = useState(false);
+
+  useEffect(() => {
+    setShowSummary(false);
+    setErrors({});
+  }, [resetNonce]);
 
   const quantityKg = computeQuantityKg(
     formState.quantityValue,
@@ -31,24 +46,52 @@ export default function IntakePage({ formState, setFormState, onConfirmed, t }) 
     formState.kgPerCrate
   );
 
+  const syncIfConfirmed = (nextForm) => {
+    if (
+      hasConfirmedCase &&
+      !nextForm.isDemoData &&
+      Object.keys(validateIntakeForm(nextForm)).length === 0
+    ) {
+      onSyncConfirmed?.(buildFarmerCasePayload(nextForm));
+    }
+  };
+
   const updateField = (key, value) => {
-    setFormState((prev) => ({
-      ...prev,
-      isDemoData: false,
-      [key]: value,
-    }));
+    setFormState((prev) => {
+      const next = {
+        ...prev,
+        isDemoData: false,
+        [key]: value,
+      };
+      syncIfConfirmed(next);
+      return next;
+    });
   };
 
   const updateTransport = (marketId, amount) => {
-    setFormState((prev) => ({
-      ...prev,
-      isDemoData: false,
-      transport_quotes: prev.transport_quotes.map((q) =>
-        q.market_id === marketId
-          ? { ...q, amount_rs: amount, source: amount.trim() ? "farmer_quote" : "unknown" }
-          : q
-      ),
-    }));
+    setFormState((prev) => {
+      const next = {
+        ...prev,
+        isDemoData: false,
+        transport_quotes: prev.transport_quotes.map((q) =>
+          q.market_id === marketId
+            ? { ...q, amount_rs: amount, source: amount.trim() ? "farmer_quote" : "unknown" }
+            : q
+        ),
+      };
+      syncIfConfirmed(next);
+      return next;
+    });
+  };
+
+  const handleClear = () => {
+    setErrors({});
+    setShowSummary(false);
+    if (onClearForm) {
+      onClearForm();
+    } else {
+      setFormState(createEmptyFarmerCase());
+    }
   };
 
   const handleFillDemo = () => {
@@ -141,6 +184,14 @@ export default function IntakePage({ formState, setFormState, onConfirmed, t }) 
             {t.intake.compareMarketsBtn}
           </button>
         </div>
+        <button
+          type="button"
+          className="btn btn-ghost"
+          style={{ marginTop: "8px", width: "100%" }}
+          onClick={handleClear}
+        >
+          {t.intake.clearFormBtn}
+        </button>
       </div>
     );
   }
@@ -163,9 +214,14 @@ export default function IntakePage({ formState, setFormState, onConfirmed, t }) 
               Enter harvest volume, maturity stage, overnight storage, and known transport quotes.
             </p>
           </div>
-          <button type="button" className="btn btn-secondary" onClick={handleFillDemo}>
-            {t.intake.fillDemoBtn}
-          </button>
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+            <button type="button" className="btn btn-secondary" onClick={handleFillDemo}>
+              {t.intake.fillDemoBtn}
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={handleClear}>
+              {t.intake.clearFormBtn}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -347,8 +403,14 @@ export default function IntakePage({ formState, setFormState, onConfirmed, t }) 
         knownLabel={t.intake.feesKnown}
         isKnown={formState.handling_fees_known}
         amountRs={formState.handling_fees_rs}
-        onToggleKnown={(val) => updateField("handling_fees_known", val)}
-        onChangeAmount={(val) => updateField("handling_fees_rs", val)}
+        onToggleKnown={(val) => {
+          updateField("handling_fees_known", val);
+          if (!val) updateField("loading_unloading_rs", "");
+        }}
+        onChangeAmount={(val) => {
+          updateField("handling_fees_rs", val);
+          updateField("loading_unloading_rs", val);
+        }}
         error={errors.fees}
       />
 

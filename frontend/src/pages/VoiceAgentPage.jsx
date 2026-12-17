@@ -31,6 +31,10 @@ export const EMPTY_CAPTURED = {
   cash_urgency: false,
   storage_available: false,
   transport_cost_rs: false,
+  loading_unloading_rs: false,
+  market_fee_rs: false,
+  commission_pct: false,
+  other_known_costs_rs: false,
 };
 
 function addDaysISO(baseIso, days) {
@@ -51,10 +55,12 @@ function buildFarmerCaseFromSlots(slots) {
     });
   }
 
-  const hasSpokenTransport =
-    slots.transport_cost_rs !== null &&
-    slots.transport_cost_rs !== undefined &&
-    slots.transport_cost_rs !== "";
+  const hasNumeric = (val) => val !== null && val !== undefined && val !== "" && !Number.isNaN(Number(val));
+  const hasSpokenTransport = hasNumeric(slots.transport_cost_rs);
+  const hasLoading = hasNumeric(slots.loading_unloading_rs);
+  const hasMarketFee = hasNumeric(slots.market_fee_rs);
+  const hasCommission = hasNumeric(slots.commission_pct);
+  const hasOtherCosts = hasNumeric(slots.other_known_costs_rs);
 
   const quotes = marketList.map((m) => {
     const isTarget = m.market_id === resolvedMarketId;
@@ -75,6 +81,11 @@ function buildFarmerCaseFromSlots(slots) {
       ? Number(slots.quantity_kg)
       : null;
 
+  const unknownCosts = [];
+  if (!hasCommission) unknownCosts.push("commission");
+  if (!hasMarketFee) unknownCosts.push("market_fee");
+  if (!hasLoading) unknownCosts.push("handling");
+
   return {
     ...baseEmpty,
     isDemoData: false,
@@ -92,9 +103,14 @@ function buildFarmerCaseFromSlots(slots) {
     cash_needed_by: urgency === "today" ? baseEmpty.harvest_date : sellByDate,
     storage_available: Boolean(slots.storage_available),
     transport_quotes: quotes,
-    handling_fees_known: false,
-    handling_fees_rs: "",
-    unknown_costs: ["commission", "market_fee"],
+    spoken_transport_cost_rs: hasSpokenTransport ? String(slots.transport_cost_rs) : "",
+    handling_fees_known: hasLoading,
+    handling_fees_rs: hasLoading ? String(slots.loading_unloading_rs) : "",
+    loading_unloading_rs: hasLoading ? String(slots.loading_unloading_rs) : "",
+    market_fee_rs: hasMarketFee ? String(slots.market_fee_rs) : "",
+    commission_pct: hasCommission ? String(slots.commission_pct) : "",
+    other_known_costs_rs: hasOtherCosts ? String(slots.other_known_costs_rs) : "",
+    unknown_costs: unknownCosts,
   };
 }
 
@@ -104,6 +120,7 @@ export default function VoiceAgentPage({
   voiceSession,
   setVoiceSession,
   onVoiceCompleted,
+  onClearForm,
   onGoMarkets,
   onGoAdvice,
   onGoManual,
@@ -161,11 +178,16 @@ export default function VoiceAgentPage({
   const roomRef = useRef(null);
   const audioContainerRef = useRef(null);
   const transcriptRef = useRef(null);
-  const baselineCapturedAtRef = useRef(null);
+  const baselineCapturedAtRef = useRef(activeSession.baselineCapturedAt || null);
   const backendSyncedRef = useRef(backendSynced);
   const agentJoinTimerRef = useRef(null);
   const slotsRef = useRef(slots);
   const capturedRef = useRef(captured);
+  const buildTranscriptSig = (msgs) =>
+    (msgs || []).map((m) => `${m.role}:${m.text || ""}`).join("\n");
+  const lastTranscriptSigRef = useRef(
+    messages.length > 1 ? buildTranscriptSig(messages) : ""
+  );
   slotsRef.current = slots;
   capturedRef.current = captured;
   backendSyncedRef.current = backendSynced;
@@ -181,7 +203,14 @@ export default function VoiceAgentPage({
   // Live-extract slots directly from ongoing speech transcripts so the right panel updates in real time.
   // Live-spoken values always take precedence over defaults or omitted backend fields.
   useEffect(() => {
-    if (messages.length <= 1) return;
+    if (messages.length <= 1) {
+      lastTranscriptSigRef.current = "";
+      return;
+    }
+    const sig = buildTranscriptSig(messages);
+    if (sig === lastTranscriptSigRef.current) return;
+    lastTranscriptSigRef.current = sig;
+
     const { slots: parsedSlots, captured: parsedCaptured, detectedLang } =
       extractLiveSlotsFromTranscript(messages, EMPTY_VOICE_SLOTS, lang);
     if (!Object.values(parsedCaptured).some(Boolean)) return;
@@ -199,6 +228,18 @@ export default function VoiceAgentPage({
       transport_cost_rs: parsedCaptured.transport_cost_rs
         ? parsedSlots.transport_cost_rs
         : slotsRef.current.transport_cost_rs,
+      loading_unloading_rs: parsedCaptured.loading_unloading_rs
+        ? parsedSlots.loading_unloading_rs
+        : slotsRef.current.loading_unloading_rs,
+      market_fee_rs: parsedCaptured.market_fee_rs
+        ? parsedSlots.market_fee_rs
+        : slotsRef.current.market_fee_rs,
+      commission_pct: parsedCaptured.commission_pct
+        ? parsedSlots.commission_pct
+        : slotsRef.current.commission_pct,
+      other_known_costs_rs: parsedCaptured.other_known_costs_rs
+        ? parsedSlots.other_known_costs_rs
+        : slotsRef.current.other_known_costs_rs,
     };
     const mergedCaptured = {
       language: parsedCaptured.language || capturedRef.current.language,
@@ -210,6 +251,12 @@ export default function VoiceAgentPage({
       cash_urgency: parsedCaptured.cash_urgency || capturedRef.current.cash_urgency,
       storage_available: parsedCaptured.storage_available || capturedRef.current.storage_available,
       transport_cost_rs: parsedCaptured.transport_cost_rs || capturedRef.current.transport_cost_rs,
+      loading_unloading_rs:
+        parsedCaptured.loading_unloading_rs || capturedRef.current.loading_unloading_rs,
+      market_fee_rs: parsedCaptured.market_fee_rs || capturedRef.current.market_fee_rs,
+      commission_pct: parsedCaptured.commission_pct || capturedRef.current.commission_pct,
+      other_known_costs_rs:
+        parsedCaptured.other_known_costs_rs || capturedRef.current.other_known_costs_rs,
     };
 
     updateSession((prev) => ({
@@ -250,9 +297,32 @@ export default function VoiceAgentPage({
 
     const backendQty = p.quantity_kg !== null && p.quantity_kg !== undefined ? Number(p.quantity_kg) : null;
     const resolvedQty = keepLiveIfUnsetOrDefault("quantity_kg", backendQty, [2000]);
+    const numOrNull = (val) => (val !== null && val !== undefined && val !== "" ? Number(val) : null);
     const resolvedTransport = keepLiveIfUnsetOrDefault(
       "transport_cost_rs",
-      p.transport_cost_rs !== null && p.transport_cost_rs !== undefined ? Number(p.transport_cost_rs) : null,
+      numOrNull(p.transport_cost_rs),
+      [null]
+    );
+    const resolvedLoading = keepLiveIfUnsetOrDefault(
+      "loading_unloading_rs",
+      numOrNull(p.loading_unloading_rs ?? p.handling_fees_rs),
+      [null]
+    );
+    const resolvedMarketFee = keepLiveIfUnsetOrDefault(
+      "market_fee_rs",
+      numOrNull(p.market_fee_rs),
+      [null]
+    );
+    const backendCommPct =
+      p.commission_pct !== null && p.commission_pct !== undefined && p.commission_pct !== ""
+        ? Number(p.commission_pct)
+        : p.commission_rate !== null && p.commission_rate !== undefined && p.commission_rate !== ""
+          ? Number((Number(p.commission_rate) * 100).toFixed(2))
+          : null;
+    const resolvedCommissionPct = keepLiveIfUnsetOrDefault("commission_pct", backendCommPct, [null]);
+    const resolvedOtherCosts = keepLiveIfUnsetOrDefault(
+      "other_known_costs_rs",
+      numOrNull(p.other_known_costs_rs),
       [null]
     );
 
@@ -269,8 +339,13 @@ export default function VoiceAgentPage({
         [false]
       ),
       transport_cost_rs: resolvedTransport,
+      loading_unloading_rs: resolvedLoading,
+      market_fee_rs: resolvedMarketFee,
+      commission_pct: resolvedCommissionPct,
+      other_known_costs_rs: resolvedOtherCosts,
     };
 
+    const isSet = (val) => val !== null && val !== undefined && val !== "";
     const nextCaptured = {
       language: prevCap.language || Boolean(p.language),
       market_id: prevCap.market_id || Boolean(syncedSlots.market_id),
@@ -284,9 +359,11 @@ export default function VoiceAgentPage({
         Boolean(syncedSlots.maturity_stage && syncedSlots.maturity_stage !== "unknown"),
       cash_urgency: prevCap.cash_urgency || Boolean(syncedSlots.cash_urgency),
       storage_available: prevCap.storage_available || syncedSlots.storage_available !== null,
-      transport_cost_rs:
-        prevCap.transport_cost_rs ||
-        (syncedSlots.transport_cost_rs !== null && syncedSlots.transport_cost_rs !== undefined),
+      transport_cost_rs: prevCap.transport_cost_rs || isSet(syncedSlots.transport_cost_rs),
+      loading_unloading_rs: prevCap.loading_unloading_rs || isSet(syncedSlots.loading_unloading_rs),
+      market_fee_rs: prevCap.market_fee_rs || isSet(syncedSlots.market_fee_rs),
+      commission_pct: prevCap.commission_pct || isSet(syncedSlots.commission_pct),
+      other_known_costs_rs: prevCap.other_known_costs_rs || isSet(syncedSlots.other_known_costs_rs),
     };
 
     updateSession((prev) => ({
@@ -312,8 +389,11 @@ export default function VoiceAgentPage({
           : prev.messages,
     }));
 
-    backendSyncedRef.current = true;
     baselineCapturedAtRef.current = session.captured_at || baselineCapturedAtRef.current;
+    updateSession((prev) => ({
+      ...prev,
+      baselineCapturedAt: session.captured_at || prev.baselineCapturedAt || null,
+    }));
 
     const builtCase = buildFarmerCaseFromSlots(syncedSlots);
     onVoiceCompleted?.(builtCase);
@@ -409,7 +489,9 @@ export default function VoiceAgentPage({
     try {
       try {
         const existing = await fetchLatestVoiceSession();
-        baselineCapturedAtRef.current = existing?.session?.captured_at || null;
+        const existingTs = existing?.session?.captured_at || null;
+        baselineCapturedAtRef.current = existingTs;
+        updateSession((prev) => ({ ...prev, baselineCapturedAt: existingTs }));
       } catch {
         baselineCapturedAtRef.current = null;
       }
@@ -640,10 +722,17 @@ export default function VoiceAgentPage({
               Speak directly with our multilingual Lyzr Voice Assistant — your live transcript and collected lot details update in real time.
             </p>
           </div>
-          <button type="button" className="btn btn-ghost" onClick={handleRestart}>
-            <RefreshIcon size={15} />
-            <span>{v.restartBtn}</span>
-          </button>
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+            <button type="button" className="btn btn-ghost" onClick={handleRestart}>
+              <RefreshIcon size={15} />
+              <span>{v.restartBtn}</span>
+            </button>
+            {onClearForm && (
+              <button type="button" className="btn btn-ghost" onClick={onClearForm}>
+                {t.intake.clearFormBtn}
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -760,6 +849,42 @@ export default function VoiceAgentPage({
                 captured.transport_cost_rs,
                 slots.transport_cost_rs !== null && slots.transport_cost_rs !== undefined
                   ? `₹${slots.transport_cost_rs}`
+                  : "Unknown"
+              )}
+            </li>
+            <li>
+              <span>Loading / Handling</span>
+              {renderSlotVal(
+                captured.loading_unloading_rs,
+                slots.loading_unloading_rs !== null && slots.loading_unloading_rs !== undefined
+                  ? `₹${slots.loading_unloading_rs}`
+                  : "Unknown"
+              )}
+            </li>
+            <li>
+              <span>Market Fee</span>
+              {renderSlotVal(
+                captured.market_fee_rs,
+                slots.market_fee_rs !== null && slots.market_fee_rs !== undefined
+                  ? `₹${slots.market_fee_rs}`
+                  : "Unknown"
+              )}
+            </li>
+            <li>
+              <span>Commission</span>
+              {renderSlotVal(
+                captured.commission_pct,
+                slots.commission_pct !== null && slots.commission_pct !== undefined
+                  ? `${slots.commission_pct}%`
+                  : "Unknown"
+              )}
+            </li>
+            <li>
+              <span>Other Charges</span>
+              {renderSlotVal(
+                captured.other_known_costs_rs,
+                slots.other_known_costs_rs !== null && slots.other_known_costs_rs !== undefined
+                  ? `₹${slots.other_known_costs_rs}`
                   : "Unknown"
               )}
             </li>

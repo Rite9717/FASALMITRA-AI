@@ -111,8 +111,28 @@ export function buildFarmerCasePayload(formState) {
     cash_needed_by:
       formState.cash_urgency === "today" ? formState.harvest_date : formState.sell_by_date,
     cash_urgency: formState.cash_urgency,
+    target_market_id: formState.target_market_id || "",
     transport_quotes: transportQuotes,
+    handling_fees_known: Boolean(formState.handling_fees_known),
     handling_fees_rs: formState.handling_fees_known ? Number(formState.handling_fees_rs) : null,
+    loading_unloading_rs:
+      formState.loading_unloading_rs !== undefined && formState.loading_unloading_rs !== ""
+        ? Number(formState.loading_unloading_rs)
+        : formState.handling_fees_known
+          ? Number(formState.handling_fees_rs)
+          : null,
+    market_fee_rs:
+      formState.market_fee_rs !== undefined && formState.market_fee_rs !== ""
+        ? Number(formState.market_fee_rs)
+        : null,
+    commission_pct:
+      formState.commission_pct !== undefined && formState.commission_pct !== ""
+        ? Number(formState.commission_pct)
+        : null,
+    other_known_costs_rs:
+      formState.other_known_costs_rs !== undefined && formState.other_known_costs_rs !== ""
+        ? Number(formState.other_known_costs_rs)
+        : null,
     unknown_costs: unknownCosts,
   };
 }

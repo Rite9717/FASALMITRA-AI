@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   BookmarkIcon,
   CalculatorIcon,
@@ -25,33 +25,148 @@ import VoiceAgentPage, {
   INITIAL_CALL_PROMPT,
 } from "./pages/VoiceAgentPage";
 import WelcomePage from "./pages/WelcomePage";
+import {
+  clearAppSession,
+  createDefaultVoiceSession,
+  createEmptyStepUi,
+  loadAppSession,
+  saveAppSession,
+} from "./utils/sessionStore";
+
+const SESSION_DEFAULTS_CONFIG = {
+  lang: "en",
+  step: "welcome",
+  createEmptyCase: createEmptyFarmerCase,
+  emptySlots: EMPTY_VOICE_SLOTS,
+  emptyCaptured: EMPTY_CAPTURED,
+  initialPromptMap: INITIAL_CALL_PROMPT,
+};
 
 export default function App() {
-  const [lang, setLang] = useState("en");
-  const [step, setStep] = useState("welcome");
-  const [formState, setFormState] = useState(() => createEmptyFarmerCase());
-  const [confirmedCase, setConfirmedCase] = useState(null);
-  const [latestRecommendation, setLatestRecommendation] = useState(null);
-  const [voiceSession, setVoiceSession] = useState(() => ({
-    slots: { ...EMPTY_VOICE_SLOTS },
-    captured: { ...EMPTY_CAPTURED },
-    callLang: "en",
-    backendSynced: false,
-    syncedAdvice: null,
-    messages: [{ role: "agent", text: INITIAL_CALL_PROMPT.en }],
-  }));
+  const [initialSession] = useState(() => loadAppSession(SESSION_DEFAULTS_CONFIG));
+  const [lang, setLang] = useState(initialSession.lang);
+  const [step, setStep] = useState(initialSession.step);
+  const [formState, setFormState] = useState(initialSession.formState);
+  const [confirmedCase, setConfirmedCase] = useState(initialSession.confirmedCase);
+  const [latestRecommendation, setLatestRecommendation] = useState(
+    initialSession.latestRecommendation
+  );
+  const [voiceSession, setVoiceSession] = useState(initialSession.voiceSession);
+  const [stepUi, setStepUi] = useState(initialSession.stepUi);
+  const [resetNonce, setResetNonce] = useState(0);
+
+  useEffect(() => {
+    saveAppSession({
+      lang,
+      step,
+      formState,
+      confirmedCase,
+      latestRecommendation,
+      voiceSession,
+      stepUi,
+    });
+  }, [lang, step, formState, confirmedCase, latestRecommendation, voiceSession, stepUi]);
 
   const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
 
+  const updateStepUi = (section, patch) => {
+    setStepUi((prev) => ({
+      ...prev,
+      [section]: {
+        ...(prev[section] || {}),
+        ...patch,
+      },
+    }));
+  };
+
   const handleCaseConfirmed = (payload) => {
     setConfirmedCase(payload);
+    setLatestRecommendation(null);
+    updateStepUi("calculation", { marketCosts: null });
     setStep("markets");
+  };
+
+  const handleLiveSyncConfirmed = (payload) => {
+    if (!payload) return;
+    setConfirmedCase(payload);
+    updateStepUi("calculation", { marketCosts: null });
   };
 
   const handleVoiceCompleted = (builtCase) => {
     if (!builtCase) return;
     setFormState(builtCase);
     setConfirmedCase(builtCase);
+    setLatestRecommendation(null);
+    updateStepUi("calculation", { marketCosts: null });
+  };
+
+  const handleSaveCosts = (updatedCase, marketCostsSnapshot = null) => {
+    if (marketCostsSnapshot) {
+      updateStepUi("calculation", { marketCosts: marketCostsSnapshot });
+    }
+    if (!updatedCase) return;
+    setConfirmedCase(updatedCase);
+    setFormState((prev) => {
+      const updatedQuoteMap = new Map(
+        (updatedCase.transport_quotes || []).map((q) => [q.market_id, q])
+      );
+      const mergedQuotes = (prev.transport_quotes || []).map((q) => {
+        const uq = updatedQuoteMap.get(q.market_id);
+        return uq ? { ...q, amount_rs: uq.amount_rs ?? "", source: uq.source || "unknown" } : q;
+      });
+      return {
+        ...prev,
+        isDemoData: false,
+        transport_quotes: mergedQuotes,
+        handling_fees_known: Boolean(updatedCase.handling_fees_known),
+        handling_fees_rs:
+          updatedCase.handling_fees_rs !== null && updatedCase.handling_fees_rs !== undefined
+            ? String(updatedCase.handling_fees_rs)
+            : "",
+        loading_unloading_rs:
+          updatedCase.loading_unloading_rs !== null &&
+          updatedCase.loading_unloading_rs !== undefined
+            ? String(updatedCase.loading_unloading_rs)
+            : "",
+        market_fee_rs:
+          updatedCase.market_fee_rs !== null && updatedCase.market_fee_rs !== undefined
+            ? String(updatedCase.market_fee_rs)
+            : "",
+        commission_pct:
+          updatedCase.commission_pct !== null && updatedCase.commission_pct !== undefined
+            ? String(updatedCase.commission_pct)
+            : "",
+        other_known_costs_rs:
+          updatedCase.other_known_costs_rs !== null &&
+          updatedCase.other_known_costs_rs !== undefined
+            ? String(updatedCase.other_known_costs_rs)
+            : "",
+        unknown_costs: Array.isArray(updatedCase.unknown_costs)
+          ? updatedCase.unknown_costs
+          : prev.unknown_costs,
+      };
+    });
+  };
+
+  const handleClearForm = (targetStep = null) => {
+    clearAppSession();
+    setFormState(createEmptyFarmerCase());
+    setConfirmedCase(null);
+    setLatestRecommendation(null);
+    setVoiceSession((prev) => ({
+      ...createDefaultVoiceSession(
+        lang,
+        EMPTY_VOICE_SLOTS,
+        EMPTY_CAPTURED,
+        INITIAL_CALL_PROMPT
+      ),
+      baselineCapturedAt: prev?.baselineCapturedAt || null,
+    }));
+    setStepUi(createEmptyStepUi());
+    setResetNonce((n) => n + 1);
+    if (typeof targetStep === "string" && targetStep) {
+      setStep(targetStep);
+    }
   };
 
   const navItems = [
@@ -101,22 +216,45 @@ export default function App() {
       </header>
 
       {step !== "welcome" && (
-        <nav className="step-nav step-nav-6" aria-label="Workflow steps">
-          {navItems.map((item) => {
-            const Icon = item.Icon;
-            return (
+        <>
+          <nav className="step-nav step-nav-6" aria-label="Workflow steps">
+            {navItems.map((item) => {
+              const Icon = item.Icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`step-tab ${step === item.id ? "active" : ""}`}
+                  onClick={() => setStep(item.id)}
+                >
+                  <Icon size={14} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          {step !== "saved" && (
+            <div className="session-bar">
+              <span className="session-bar-status">
+                {confirmedCase && Number(confirmedCase.quantity_kg) > 0
+                  ? `Session saved: ${Number(confirmedCase.quantity_kg).toLocaleString("en-IN")} kg (${confirmedCase.variety || "Tomato"} / ${confirmedCase.grade || "Local"})${confirmedCase.is_demo_data || formState.isDemoData ? " • Demo Example" : ""}`
+                  : formState.quantityValue
+                    ? `Draft saved in session (${formState.quantityValue} ${formState.quantityUnit || "kg"}) — navigate freely across steps`
+                    : "Session storage active — your entries stay saved while switching steps."}
+              </span>
               <button
-                key={item.id}
                 type="button"
-                className={`step-tab ${step === item.id ? "active" : ""}`}
-                onClick={() => setStep(item.id)}
+                className="btn btn-ghost session-clear-btn"
+                onClick={() =>
+                  handleClearForm(step === "recommendation" ? "intake" : step)
+                }
               >
-                <Icon size={14} />
-                <span>{item.label}</span>
+                {t.intake.clearFormBtn}
               </button>
-            );
-          })}
-        </nav>
+            </div>
+          )}
+        </>
       )}
 
       {step === "welcome" && (
@@ -137,6 +275,7 @@ export default function App() {
           voiceSession={voiceSession}
           setVoiceSession={setVoiceSession}
           onVoiceCompleted={handleVoiceCompleted}
+          onClearForm={() => handleClearForm("voice")}
           onGoMarkets={() => setStep("markets")}
           onGoAdvice={() => setStep("recommendation")}
           onGoManual={() => setStep("intake")}
@@ -147,7 +286,11 @@ export default function App() {
         <IntakePage
           formState={formState}
           setFormState={setFormState}
+          hasConfirmedCase={Boolean(confirmedCase)}
+          resetNonce={resetNonce}
+          onSyncConfirmed={handleLiveSyncConfirmed}
           onConfirmed={handleCaseConfirmed}
+          onClearForm={() => handleClearForm("intake")}
           t={t}
         />
       )}
@@ -155,7 +298,10 @@ export default function App() {
       {step === "markets" && (
         <MarketComparisonPage
           farmerCase={confirmedCase}
+          savedUiState={stepUi.markets}
+          onUiStateChange={(patch) => updateStepUi("markets", patch)}
           onProceedNext={() => setStep("calculation")}
+          onClearForm={() => handleClearForm("intake")}
           t={t}
         />
       )}
@@ -163,8 +309,11 @@ export default function App() {
       {step === "calculation" && (
         <NetCalculationPage
           farmerCase={confirmedCase}
+          savedMarketCosts={stepUi.calculation?.marketCosts}
           onBackToMarkets={() => setStep("markets")}
+          onSaveCosts={handleSaveCosts}
           onProceedNext={() => setStep("recommendation")}
+          onClearForm={() => handleClearForm("intake")}
           onGoVoice={() => setStep("voice")}
           onGoIntake={() => setStep("intake")}
         />
@@ -174,8 +323,11 @@ export default function App() {
         <RecommendationPage
           farmerCase={confirmedCase}
           lang={lang}
+          savedUiState={stepUi.recommendation}
+          onUiStateChange={(patch) => updateStepUi("recommendation", patch)}
           onBackToCalculation={() => setStep("calculation")}
           onEditInputs={() => setStep("intake")}
+          onClearForm={() => handleClearForm("intake")}
           onGoVoice={() => setStep("voice")}
           onRecommendationLoaded={setLatestRecommendation}
           onOpenChat={() => setStep("chat")}
@@ -195,7 +347,7 @@ export default function App() {
 
       {step === "saved" && (
         <SavedDecisionsPage
-          onStartNew={() => setStep("intake")}
+          onStartNew={() => handleClearForm("intake")}
           onOpenChat={() => setStep("chat")}
         />
       )}

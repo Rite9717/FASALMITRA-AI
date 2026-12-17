@@ -408,6 +408,7 @@ def build_recommendation(
             fixed_commission_rs=req.fixed_commission_rs,
             commission_rate=req.commission_rate,
             storage_cost_rs=0.0,
+            other_known_costs_rs=req.other_known_costs_rs,
         )
         options.append(
             MarketOptionInput(
@@ -456,6 +457,7 @@ def build_recommendation(
                 fixed_commission_rs=req.fixed_commission_rs,
                 commission_rate=req.commission_rate,
                 storage_cost_rs=req.storage_cost_rs,
+                other_known_costs_rs=req.other_known_costs_rs,
             ),
         )
     )
@@ -664,6 +666,25 @@ def parse_voice_webhook_payload(
     if maturity_raw not in {"mature_green", "turning", "firm_ripe", "overripe", "unknown"}:
         maturity_raw = "unknown"
 
+    def _opt_nonneg(key: str) -> float | None:
+        raw_v = fields.get(key)
+        if raw_v is None or str(raw_v).strip() == "":
+            return None
+        try:
+            val = float(raw_v)
+            return val if val >= 0 else None
+        except (TypeError, ValueError):
+            return None
+
+    loading_rs = _opt_nonneg("loading_unloading_rs") or _opt_nonneg("handling_fees_rs")
+    market_fee_val = _opt_nonneg("market_fee_rs")
+    other_costs_val = _opt_nonneg("other_known_costs_rs") or _opt_nonneg("other_charges_rs")
+    comm_rate_val = _opt_nonneg("commission_rate")
+    if comm_rate_val is None:
+        comm_pct = _opt_nonneg("commission_pct")
+        if comm_pct is not None and comm_pct <= 100.0:
+            comm_rate_val = comm_pct / 100.0
+
     return RecommendationRequest(
         request_id=str(fields.get("request_id") or f"voice_{uuid.uuid4().hex[:8]}"),
         district=str(fields.get("district") or "Kolar"),
@@ -676,6 +697,10 @@ def parse_voice_webhook_payload(
         storage_available=storage_available,
         target_market_id=canon_market,
         transport_quotes=transport_quotes,
+        loading_unloading_rs=loading_rs,
+        market_fee_rs=market_fee_val,
+        commission_rate=comm_rate_val,
+        other_known_costs_rs=other_costs_val,
         language=language,  # type: ignore[arg-type]
     )
 

@@ -87,6 +87,10 @@ export const EMPTY_VOICE_SLOTS = {
   cash_urgency: null,
   storage_available: null,
   transport_cost_rs: null,
+  loading_unloading_rs: null,
+  market_fee_rs: null,
+  commission_pct: null,
+  other_known_costs_rs: null,
 };
 
 export function createEmptyFarmerCase() {
@@ -122,6 +126,10 @@ export function createEmptyFarmerCase() {
     })),
     handling_fees_known: false,
     handling_fees_rs: "",
+    loading_unloading_rs: "",
+    market_fee_rs: "",
+    commission_pct: "",
+    other_known_costs_rs: "",
     unknown_costs: ["commission", "market_fee"],
   };
 }

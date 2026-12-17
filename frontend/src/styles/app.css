@@ -136,11 +136,36 @@ body {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
   gap: 2px;
-  margin-bottom: 18px;
+  margin-bottom: 10px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 4px;
+}
+
+.session-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding: 6px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.session-bar-status {
+  line-height: 1.35;
+}
+
+.session-clear-btn {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 0.8rem;
 }
 
 .fm-icon {

@@ -57,6 +57,7 @@ class RecommendationRequest(BaseModel):
     fixed_commission_rs: float | None = Field(default=None, ge=0)
     commission_rate: float | None = Field(default=None, ge=0.0, le=1.0)
     storage_cost_rs: float | None = Field(default=None, ge=0)
+    other_known_costs_rs: float | None = Field(default=None, ge=0)
     unknown_costs: list[str] = Field(default_factory=list)
     weather_warning: str | None = None
     as_of_date: dt.date | None = None

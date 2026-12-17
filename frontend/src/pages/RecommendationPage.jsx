@@ -30,10 +30,22 @@ function buildRecommendationPayload(farmerCase, lang) {
           : "unknown",
   }));
 
+  const numOrNull = (val) =>
+    val !== "" && val !== null && val !== undefined && !Number.isNaN(Number(val))
+      ? Number(val)
+      : null;
+
   const feesKnown =
     Boolean(farmerCase?.handling_fees_known) &&
     farmerCase?.handling_fees_rs !== "" &&
     farmerCase?.handling_fees_rs !== undefined;
+
+  const loadingUnloadingRs =
+    numOrNull(farmerCase?.loading_unloading_rs) ??
+    (feesKnown ? numOrNull(farmerCase.handling_fees_rs) : null);
+  const marketFeeRs = numOrNull(farmerCase?.market_fee_rs);
+  const commissionPct = numOrNull(farmerCase?.commission_pct);
+  const otherKnownCostsRs = numOrNull(farmerCase?.other_known_costs_rs);
 
   return {
     request_id: farmerCase?.request_id || "rec_session_001",
@@ -66,7 +78,11 @@ function buildRecommendationPayload(farmerCase, lang) {
     storage_temp_verified: Boolean(farmerCase?.storage_temp_verified),
     target_market_id: farmerCase?.target_market_id || undefined,
     transport_quotes: quotes,
-    loading_unloading_rs: feesKnown ? Number(farmerCase.handling_fees_rs) : null,
+    loading_unloading_rs: loadingUnloadingRs,
+    market_fee_rs: marketFeeRs,
+    commission_rate:
+      commissionPct !== null ? Number((commissionPct / 100).toFixed(4)) : null,
+    other_known_costs_rs: otherKnownCostsRs,
     unknown_costs: Array.isArray(farmerCase?.unknown_costs)
       ? farmerCase.unknown_costs
       : [],
@@ -83,8 +99,11 @@ function riskBadgeClass(band) {
 export default function RecommendationPage({
   farmerCase,
   lang = "en",
+  savedUiState = null,
+  onUiStateChange,
   onBackToCalculation,
   onEditInputs,
+  onClearForm,
   onGoVoice,
   onRecommendationLoaded,
   onOpenChat,
@@ -93,7 +112,9 @@ export default function RecommendationPage({
   const hasRealLot = Boolean(farmerCase && Number(farmerCase.quantity_kg) > 0);
   const [state, setState] = useState({ loading: hasRealLot, error: null, data: null });
   const [showEvidence, setShowEvidence] = useState(false);
-  const [farmerApproved, setFarmerApproved] = useState(false);
+  const [farmerApproved, setFarmerApprovedState] = useState(
+    Boolean(savedUiState?.farmerApproved)
+  );
   const [agentQuestion, setAgentQuestion] = useState("");
   const [agentChat, setAgentChat] = useState({ loading: false, reply: null, source: null });
   const [servicesState, setServicesState] = useState({
@@ -109,10 +130,33 @@ export default function RecommendationPage({
   const [farmerPhone, setFarmerPhone] = useState("");
   const [quoteNotes, setQuoteNotes] = useState("");
   const [quoteState, setQuoteState] = useState({ loading: false, error: null, result: null });
-  const [waitDays, setWaitDays] = useState(1);
-  const [handlingCond, setHandlingCond] = useState("normal");
+  const [waitDays, setWaitDaysState] = useState(
+    savedUiState?.waitDays === 2 ? 2 : 1
+  );
+  const [handlingCond, setHandlingCondState] = useState(
+    savedUiState?.handlingCond || "normal"
+  );
   const [ripenState, setRipenState] = useState({ loading: false, error: null, data: null });
-  const [decisionNote, setDecisionNote] = useState("");
+  const [decisionNote, setDecisionNoteState] = useState(
+    savedUiState?.decisionNote || ""
+  );
+
+  const setFarmerApproved = (val) => {
+    setFarmerApprovedState(val);
+    onUiStateChange?.({ farmerApproved: Boolean(val) });
+  };
+  const setWaitDays = (val) => {
+    setWaitDaysState(val);
+    onUiStateChange?.({ waitDays: val });
+  };
+  const setHandlingCond = (val) => {
+    setHandlingCondState(val);
+    onUiStateChange?.({ handlingCond: val });
+  };
+  const setDecisionNote = (val) => {
+    setDecisionNoteState(val);
+    onUiStateChange?.({ decisionNote: val });
+  };
   const [saveState, setSaveState] = useState({ loading: false, error: null, saved: null });
 
   const loadRipeningCheck = async (targetWaitDays, targetHandling) => {
@@ -332,14 +376,21 @@ export default function RecommendationPage({
     <div className="card">
       <div className="row-between">
         <h2 style={{ margin: 0 }}>Decision &amp; Explainable Advice</h2>
-        <button
-          type="button"
-          className="btn btn-secondary"
-          onClick={loadRecommendation}
-          disabled={state.loading}
-        >
-          {state.loading ? "Calculating..." : "Refresh Advice"}
-        </button>
+        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={loadRecommendation}
+            disabled={state.loading}
+          >
+            {state.loading ? "Calculating..." : "Refresh Advice"}
+          </button>
+          {onClearForm && (
+            <button type="button" className="btn btn-ghost" onClick={onClearForm}>
+              Clear Form
+            </button>
+          )}
+        </div>
       </div>
 
       {state.loading && (
@@ -396,6 +447,44 @@ export default function RecommendationPage({
                     <td>₹{bd.gross_value_rs.toLocaleString("en-IN")}</td>
                   </tr>
                   <tr>
+                    <th>Transport</th>
+                    <td>
+                      {bd.transport_cost_rs !== null && bd.transport_cost_rs !== undefined
+                        ? `- ₹${bd.transport_cost_rs.toLocaleString("en-IN")}`
+                        : "Not verified"}
+                    </td>
+                  </tr>
+                  <tr>
+                    <th>Loading / Unloading</th>
+                    <td>
+                      {bd.loading_unloading_rs !== null && bd.loading_unloading_rs !== undefined
+                        ? `- ₹${bd.loading_unloading_rs.toLocaleString("en-IN")}`
+                        : "Not verified"}
+                    </td>
+                  </tr>
+                  <tr>
+                    <th>Market Fee</th>
+                    <td>
+                      {bd.market_fee_rs !== null && bd.market_fee_rs !== undefined
+                        ? `- ₹${bd.market_fee_rs.toLocaleString("en-IN")}`
+                        : "Not verified"}
+                    </td>
+                  </tr>
+                  <tr>
+                    <th>Commission</th>
+                    <td>
+                      {bd.commission_rs !== null && bd.commission_rs !== undefined
+                        ? `- ₹${bd.commission_rs.toLocaleString("en-IN")}`
+                        : "Not verified"}
+                    </td>
+                  </tr>
+                  {bd.other_known_costs_rs !== null && bd.other_known_costs_rs !== undefined && (
+                    <tr>
+                      <th>Other Charges</th>
+                      <td>- ₹{bd.other_known_costs_rs.toLocaleString("en-IN")}</td>
+                    </tr>
+                  )}
+                  <tr>
                     <th>Known Deductions Total</th>
                     <td>- ₹{bd.known_deductions_total_rs.toLocaleString("en-IN")}</td>
                   </tr>
@@ -410,6 +499,44 @@ export default function RecommendationPage({
                   </tr>
                 </tbody>
               </table>
+              {farmerCase?.target_market_id &&
+                best.market_id !== farmerCase.target_market_id &&
+                (() => {
+                  const targetOpt =
+                    rec?.alternatives?.find(
+                      (opt) =>
+                        opt.market_id === farmerCase.target_market_id &&
+                        opt.action === "sell_now"
+                    ) ||
+                    rec?.alternatives?.find(
+                      (opt) => opt.market_id === farmerCase.target_market_id
+                    );
+                  if (!targetOpt?.breakdown) return null;
+                  const tb = targetOpt.breakdown;
+                  return (
+                    <div
+                      style={{
+                        marginTop: "10px",
+                        padding: "8px 10px",
+                        borderRadius: "8px",
+                        background: "var(--surface-alt, #f6f8f4)",
+                        fontSize: "0.86rem",
+                      }}
+                    >
+                      <strong>Your Selected Mandi ({targetOpt.display_name}):</strong>{" "}
+                      Gross ₹{tb.gross_value_rs.toLocaleString("en-IN")} − Deductions ₹
+                      {tb.known_deductions_total_rs.toLocaleString("en-IN")}
+                      {tb.transport_cost_rs !== null && tb.transport_cost_rs !== undefined
+                        ? ` (Transport ₹${tb.transport_cost_rs.toLocaleString("en-IN")})`
+                        : ""}
+                      {" = "}
+                      <strong>
+                        Net ₹{tb.net_realisation_rs.toLocaleString("en-IN")} (₹
+                        {tb.net_realisation_per_kg.toFixed(2)}/kg)
+                      </strong>
+                    </div>
+                  );
+                })()}
             </div>
           )}
 
@@ -904,9 +1031,21 @@ export default function RecommendationPage({
         <button type="button" className="btn btn-ghost" onClick={onBackToCalculation}>
           ← Back to Calculation
         </button>
-        <button type="button" className="btn btn-secondary" onClick={onEditInputs}>
-          Start Over / Edit Inputs
-        </button>
+        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ flex: 1 }}
+            onClick={onEditInputs}
+          >
+            Edit Inputs (Step 1)
+          </button>
+          {onClearForm && (
+            <button type="button" className="btn btn-ghost" onClick={onClearForm}>
+              Clear Form &amp; Start Fresh
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import WarningBanner from "../components/WarningBanner";
 import { CANDIDATE_MARKETS, MARKET_DISPLAY_MAP } from "../data/sampleFarmerCase";
 import { postOptimise } from "../services/api";
@@ -26,11 +26,18 @@ function buildInitialMarketCosts(farmerCase) {
     });
   }
 
-  const feesKnown =
-    Boolean(farmerCase?.handling_fees_known) &&
-    farmerCase?.handling_fees_rs !== "" &&
-    farmerCase?.handling_fees_rs !== null &&
-    farmerCase?.handling_fees_rs !== undefined;
+  const hasNum = (val) => val !== "" && val !== null && val !== undefined && !Number.isNaN(Number(val));
+  const loadingVal = hasNum(farmerCase?.loading_unloading_rs)
+    ? String(farmerCase.loading_unloading_rs)
+    : Boolean(farmerCase?.handling_fees_known) && hasNum(farmerCase?.handling_fees_rs)
+      ? String(farmerCase.handling_fees_rs)
+      : "";
+  const marketFeeVal = hasNum(farmerCase?.market_fee_rs) ? String(farmerCase.market_fee_rs) : "";
+  const commissionVal = hasNum(farmerCase?.commission_pct) ? String(farmerCase.commission_pct) : "";
+  const otherCostsVal = hasNum(farmerCase?.other_known_costs_rs)
+    ? String(farmerCase.other_known_costs_rs)
+    : "";
+  const anyFeeKnown = Boolean(loadingVal || marketFeeVal || commissionVal || otherCostsVal);
 
   return marketList.map((m) => {
     const q = quoteMap.get(m.market_id);
@@ -40,24 +47,100 @@ function buildInitialMarketCosts(farmerCase) {
       display_name: m.display_name,
       transport_source: hasQuote ? q.source || "farmer_quote" : "unknown",
       transport_cost_rs: hasQuote ? String(q.amount_rs) : "",
-      loading_unloading_rs: feesKnown ? String(farmerCase.handling_fees_rs) : "",
-      market_fee_rs: "",
-      commission_pct: "",
-      fees_unknown: !feesKnown,
+      loading_unloading_rs: loadingVal,
+      market_fee_rs: marketFeeVal,
+      commission_pct: commissionVal,
+      other_known_costs_rs: otherCostsVal,
+      fees_unknown: !anyFeeKnown,
     };
   });
 }
 
+function buildUpdatedCaseWithCosts(farmerCase, costsList) {
+  if (!farmerCase) return farmerCase;
+  const targetRow =
+    costsList.find((mc) => mc.market_id === farmerCase.target_market_id && !mc.fees_unknown) ||
+    costsList.find((mc) => !mc.fees_unknown) ||
+    costsList[0];
+
+  const hasVal = (v) => v !== "" && v !== null && v !== undefined && !Number.isNaN(Number(v));
+  const loadingVal = targetRow && !targetRow.fees_unknown && hasVal(targetRow.loading_unloading_rs)
+    ? String(targetRow.loading_unloading_rs)
+    : "";
+  const marketFeeVal = targetRow && !targetRow.fees_unknown && hasVal(targetRow.market_fee_rs)
+    ? String(targetRow.market_fee_rs)
+    : "";
+  const commissionVal = targetRow && !targetRow.fees_unknown && hasVal(targetRow.commission_pct)
+    ? String(targetRow.commission_pct)
+    : "";
+  const otherVal = targetRow && !targetRow.fees_unknown && hasVal(targetRow.other_known_costs_rs)
+    ? String(targetRow.other_known_costs_rs)
+    : "";
+
+  const unknownCosts = [];
+  if (!commissionVal) unknownCosts.push("commission");
+  if (!marketFeeVal) unknownCosts.push("market_fee");
+  if (!loadingVal) unknownCosts.push("handling");
+
+  return {
+    ...farmerCase,
+    transport_quotes: costsList.map((mc) => ({
+      market_id: mc.market_id,
+      display_name: mc.display_name,
+      amount_rs:
+        mc.transport_source !== "unknown" &&
+        mc.transport_source !== "no_vehicle" &&
+        mc.transport_cost_rs !== ""
+          ? String(mc.transport_cost_rs)
+          : "",
+      source: mc.transport_source || "unknown",
+    })),
+    handling_fees_known: Boolean(loadingVal),
+    handling_fees_rs: loadingVal,
+    loading_unloading_rs: loadingVal,
+    market_fee_rs: marketFeeVal,
+    commission_pct: commissionVal,
+    other_known_costs_rs: otherVal,
+    unknown_costs: unknownCosts,
+  };
+}
+
 export default function NetCalculationPage({
   farmerCase,
+  savedMarketCosts = null,
   onBackToMarkets,
   onProceedNext,
+  onSaveCosts,
+  onClearForm,
   onGoVoice,
   onGoIntake,
 }) {
   const hasRealLot = Boolean(farmerCase && Number(farmerCase.quantity_kg) > 0);
-  const [marketCosts, setMarketCosts] = useState(() => buildInitialMarketCosts(farmerCase));
+  const [marketCosts, setMarketCosts] = useState(() =>
+    Array.isArray(savedMarketCosts) && savedMarketCosts.length > 0
+      ? savedMarketCosts
+      : buildInitialMarketCosts(farmerCase)
+  );
   const [resultState, setResultState] = useState({ loading: hasRealLot, error: null, data: null });
+  const marketCostsRef = useRef(marketCosts);
+  const farmerCaseRef = useRef(farmerCase);
+  const dirtyRef = useRef(false);
+  const lastOptimisedSigRef = useRef("");
+  marketCostsRef.current = marketCosts;
+  farmerCaseRef.current = farmerCase;
+
+  const buildOptimiseSig = (fc, costsList) =>
+    JSON.stringify({
+      request_id: fc?.request_id || "",
+      quantity_kg: fc?.quantity_kg || null,
+      variety: fc?.variety || "",
+      grade: fc?.grade || "",
+      harvest_date: fc?.harvest_date || "",
+      sell_by_date: fc?.sell_by_date || "",
+      cash_urgency: fc?.cash_urgency || "",
+      storage_available: Boolean(fc?.storage_available),
+      costs: costsList,
+    });
 
   const runOptimisation = async (costsList = marketCosts) => {
     if (!hasRealLot) {
@@ -107,10 +190,15 @@ export default function NetCalculationPage({
               !mc.fees_unknown && mc.commission_pct !== ""
                 ? Number(mc.commission_pct) / 100.0
                 : null,
+            other_known_costs_rs:
+              !mc.fees_unknown && mc.other_known_costs_rs !== ""
+                ? Number(mc.other_known_costs_rs)
+                : null,
           },
         })),
       };
       const res = await postOptimise(payload);
+      lastOptimisedSigRef.current = buildOptimiseSig(farmerCase, costsList);
       setResultState({ loading: false, error: null, data: res });
     } catch (err) {
       setResultState({
@@ -122,15 +210,36 @@ export default function NetCalculationPage({
   };
 
   useEffect(() => {
-    const initial = buildInitialMarketCosts(farmerCase);
-    setMarketCosts(initial);
-    runOptimisation(initial);
-  }, [farmerCase]);
+    const nextCosts =
+      Array.isArray(savedMarketCosts) && savedMarketCosts.length > 0
+        ? savedMarketCosts
+        : buildInitialMarketCosts(farmerCase);
+    const nextSig = buildOptimiseSig(farmerCase, nextCosts);
+    setMarketCosts(nextCosts);
+    if (nextSig !== lastOptimisedSigRef.current) {
+      runOptimisation(nextCosts);
+    }
+  }, [farmerCase, savedMarketCosts]);
+
+  useEffect(() => {
+    return () => {
+      if (dirtyRef.current && farmerCaseRef.current && Number(farmerCaseRef.current.quantity_kg) > 0) {
+        onSaveCosts?.(
+          buildUpdatedCaseWithCosts(farmerCaseRef.current, marketCostsRef.current),
+          marketCostsRef.current
+        );
+      }
+    };
+  }, []);
 
   const updateCostRow = (marketId, patch) => {
-    setMarketCosts((prev) =>
-      prev.map((row) => (row.market_id === marketId ? { ...row, ...patch } : row))
-    );
+    dirtyRef.current = true;
+    setMarketCosts((prev) => {
+      const updated = prev.map((row) =>
+        row.market_id === marketId ? { ...row, ...patch } : row
+      );
+      return updated;
+    });
   };
 
   if (!hasRealLot) {
@@ -185,18 +294,64 @@ export default function NetCalculationPage({
               {" "}• Unquoted mandis stay marked <em>not verified</em> (never silently set to ₹0).
             </p>
           </div>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => runOptimisation(marketCosts)}
-          >
-            Recalculate Net Return
-          </button>
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+            {(() => {
+              const firstQuote = marketCosts.find(
+                (q) =>
+                  q.transport_source !== "unknown" &&
+                  q.transport_source !== "no_vehicle" &&
+                  q.transport_cost_rs !== ""
+              );
+              const hasMissingMandi = marketCosts.some(
+                (q) => q.transport_source === "unknown" || q.transport_cost_rs === ""
+              );
+              if (!firstQuote || !hasMissingMandi) return null;
+              return (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => {
+                    dirtyRef.current = false;
+                    const updated = marketCosts.map((mc) =>
+                      mc.transport_source === "unknown" || mc.transport_cost_rs === ""
+                        ? {
+                            ...mc,
+                            transport_source: "partner_estimate",
+                            transport_cost_rs: String(firstQuote.transport_cost_rs),
+                          }
+                        : mc
+                    );
+                    setMarketCosts(updated);
+                    onSaveCosts?.(buildUpdatedCaseWithCosts(farmerCase, updated), updated);
+                    runOptimisation(updated);
+                  }}
+                >
+                  Apply ₹{Number(firstQuote.transport_cost_rs).toLocaleString()} estimate to all mandis
+                </button>
+              );
+            })()}
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                dirtyRef.current = false;
+                onSaveCosts?.(buildUpdatedCaseWithCosts(farmerCase, marketCosts), marketCosts);
+                runOptimisation(marketCosts);
+              }}
+            >
+              Recalculate Net Return
+            </button>
+            {onClearForm && (
+              <button type="button" className="btn btn-ghost" onClick={onClearForm}>
+                Clear Form
+              </button>
+            )}
+          </div>
         </div>
 
         <details style={{ marginTop: "10px" }}>
           <summary style={{ cursor: "pointer", fontWeight: 600 }}>
-            Edit Per-Market Transport, Fees &amp; Commission (%)
+            Edit Per-Market Transport, Fees, Commission (%) &amp; Other Charges
           </summary>
           <div style={{ marginTop: "10px", display: "grid", gap: "10px" }}>
             {marketCosts.map((mc) => (
@@ -283,19 +438,31 @@ export default function NetCalculationPage({
                       </div>
                     </div>
                     <div>
-                      <label className="field-help">Commission (%)</label>
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        step="0.1"
-                        placeholder="e.g. 5"
-                        className="input"
-                        value={mc.commission_pct}
-                        onChange={(e) =>
-                          updateCostRow(mc.market_id, { commission_pct: e.target.value })
-                        }
-                      />
+                      <label className="field-help">Commission (%) &amp; Other Charges (₹)</label>
+                      <div className="grid-2">
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.1"
+                          placeholder="Commission %"
+                          className="input"
+                          value={mc.commission_pct}
+                          onChange={(e) =>
+                            updateCostRow(mc.market_id, { commission_pct: e.target.value })
+                          }
+                        />
+                        <input
+                          type="number"
+                          min="0"
+                          placeholder="Other charges ₹"
+                          className="input"
+                          value={mc.other_known_costs_rs}
+                          onChange={(e) =>
+                            updateCostRow(mc.market_id, { other_known_costs_rs: e.target.value })
+                          }
+                        />
+                      </div>
                     </div>
                   </div>
                 )}
@@ -416,6 +583,14 @@ export default function NetCalculationPage({
                             </td>
                           </tr>
                           <tr>
+                            <th>Other Charges</th>
+                            <td>
+                              {b.other_known_costs_rs !== null && b.other_known_costs_rs !== undefined
+                                ? `−₹${b.other_known_costs_rs.toLocaleString()}`
+                                : "Not verified"}
+                            </td>
+                          </tr>
+                          <tr>
                             <th>Known Deductions Total</th>
                             <td>−₹{b.known_deductions_total_rs.toLocaleString()}</td>
                           </tr>
@@ -442,10 +617,28 @@ export default function NetCalculationPage({
           })}
 
           <div className="grid-2" style={{ marginTop: "12px" }}>
-            <button type="button" className="btn btn-ghost" onClick={onBackToMarkets}>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => {
+                if (dirtyRef.current) {
+                  dirtyRef.current = false;
+                  onSaveCosts?.(buildUpdatedCaseWithCosts(farmerCase, marketCosts), marketCosts);
+                }
+                onBackToMarkets();
+              }}
+            >
               ← Back to Market Prices
             </button>
-            <button type="button" className="btn btn-primary btn-block" onClick={onProceedNext}>
+            <button
+              type="button"
+              className="btn btn-primary btn-block"
+              onClick={() => {
+                dirtyRef.current = false;
+                onSaveCosts?.(buildUpdatedCaseWithCosts(farmerCase, marketCosts), marketCosts);
+                onProceedNext();
+              }}
+            >
               Next: Recommendation Preview →
             </button>
           </div>
