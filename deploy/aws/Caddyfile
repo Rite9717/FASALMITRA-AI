@@ -1,0 +1,3 @@
+{$APP_DOMAIN::80} {
+	reverse_proxy fasalmitra:8000
+}
