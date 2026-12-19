@@ -13,6 +13,10 @@ permissions:
 jobs:
   test-build-and-push:
     runs-on: ubuntu-latest
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+      DEPLOY_WEBHOOK_URL: ${{ secrets.DEPLOY_WEBHOOK_URL }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -53,19 +57,19 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Log in to Docker Hub (optional)
-        if: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
+        if: ${{ env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != '' }}
         uses: docker/login-action@v3
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          username: ${{ env.DOCKERHUB_USERNAME }}
+          password: ${{ env.DOCKERHUB_TOKEN }}
 
       - name: Prepare image tags
         id: meta
         run: |
           OWNER_LC=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           TAGS="ghcr.io/${OWNER_LC}/fasalmitra-ai:latest,ghcr.io/${OWNER_LC}/fasalmitra-ai:${{ github.sha }}"
-          if [ -n "${{ secrets.DOCKERHUB_USERNAME }}" ]; then
-            DH_LC=$(echo "${{ secrets.DOCKERHUB_USERNAME }}" | tr '[:upper:]' '[:lower:]')
+          if [ -n "${DOCKERHUB_USERNAME}" ]; then
+            DH_LC=$(echo "${DOCKERHUB_USERNAME}" | tr '[:upper:]' '[:lower:]')
             TAGS="${TAGS},${DH_LC}/fasalmitra-ai:latest,${DH_LC}/fasalmitra-ai:${{ github.sha }}"
           fi
           echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
@@ -80,5 +84,5 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Trigger auto-redeploy webhook (optional)
-        if: ${{ secrets.DEPLOY_WEBHOOK_URL != '' }}
-        run: curl -fsS -X POST "${{ secrets.DEPLOY_WEBHOOK_URL }}"
+        if: ${{ env.DEPLOY_WEBHOOK_URL != '' }}
+        run: curl -fsS -X POST "${DEPLOY_WEBHOOK_URL}"
